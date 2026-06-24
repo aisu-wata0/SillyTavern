@@ -2039,24 +2039,28 @@ try {
 }
 
 function HTMLElementCodeHighlight(el, add_copyButton = true) {
-    const codeBlocks = el.getElementsByTagName('code');
-    for (let i = 0; i < codeBlocks.length; i++) {
-        let code_block = codeBlocks[i];
-        hljs.highlightElement(code_block);
-        if (add_copyButton && navigator.clipboard !== undefined) {
-            const copyButton = document.createElement('i');
-            copyButton.classList.add('fa-solid', 'fa-copy', 'code-copy');
-            copyButton.title = 'Copy code';
-            code_block.appendChild(copyButton);
-            copyButton.addEventListener('pointerup', function (event) {
-                navigator.clipboard.writeText(code_block.innerText);
-                try {
-                    toastr.info('Copied!', '', { timeOut: 1000 });
-                } catch (error) {
-                    console.warn(error);
-                }
-            });
+    try {
+        const codeBlocks = el.getElementsByTagName('code');
+        for (let i = 0; i < codeBlocks.length; i++) {
+            let code_block = codeBlocks[i];
+            hljs.highlightElement(code_block);
+            if (add_copyButton && navigator.clipboard !== undefined) {
+                const copyButton = document.createElement('i');
+                copyButton.classList.add('fa-solid', 'fa-copy', 'code-copy');
+                copyButton.title = 'Copy code';
+                code_block.appendChild(copyButton);
+                copyButton.addEventListener('pointerup', function (event) {
+                    navigator.clipboard.writeText(code_block.innerText);
+                    try {
+                        toastr.info('Copied!', '', { timeOut: 1000 });
+                    } catch (error) {
+                        console.warn(error);
+                    }
+                });
+            }
         }
+    } catch (error) {
+        console.error('HTMLElementCodeHighlight:', error);
     }
 }
 

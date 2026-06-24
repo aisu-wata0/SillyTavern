@@ -431,6 +431,14 @@ function RA_autoconnect(PrevApi) {
     }
 }
 
+function LoadLocalBoolAisu(key) {
+    let o = accountStorage.getItem(key)
+    if (typeof o === 'boolean') {
+        return o
+    }
+    return !(o == 'false')
+}
+
 function OpenNavPanels() {
     if (!isMobile()) {
         //auto-open R nav if locked and previously open
@@ -452,7 +460,7 @@ function OpenNavPanels() {
         }
 
         //auto-open ARA if locked and previously open
-        if (LoadLocalBool('ARALockOn') == true && LoadLocalBool('ARANavOpened') == true) {
+        if (LoadLocalBoolAisu('ARALockOn') && LoadLocalBoolAisu('ARANavOpened')) {
             console.debug('RA -- clicking ARA nav to open');
             $('#AraDrawerIcon').click();
         }
@@ -893,13 +901,9 @@ export function initRossMods() {
         $(WIDrawerIcon).addClass('drawerPinnedOpen');
     }
 
-
-    $(ARAPin).prop('checked', LoadLocalBool('ARALockOn'));
-    if (LoadLocalBool('ARALockOn') == true) {
-        console.debug('setting ARAPin class via local var');
-        $(ARAPanel).addClass('pinnedOpen');
-    }
-    if ($(ARAPin).prop('checked')) {
+    let ARALockOn_ = LoadLocalBoolAisu('ARALockOn')
+    $(ARAPin).prop('checked', ARALockOn_);
+    if (ARALockOn_) {
         console.debug('setting ARAPin class via checkbox state');
         $(ARAPanel).addClass('pinnedOpen');
     }
