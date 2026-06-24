@@ -438,6 +438,9 @@ function LoadLocalBoolAisu(key) {
     }
     return !(o == 'false')
 }
+function SaveLocalAisu(key, value) {
+    accountStorage.setItem(key, value);
+}
 
 function OpenNavPanels() {
     if (!isMobile()) {
@@ -838,7 +841,7 @@ export function initRossMods() {
     });
 
     $(ARAPin).on('click', function () {
-        SaveLocal('ARALockOn', $(ARAPin).prop('checked'));
+        SaveLocalAisu('ARALockOn', $(ARAPin).prop('checked'));
         let ARAPin_icon0 = $(ARAPin).siblings('label')[0].children[0];
         let ARAPin_icon1 = $(ARAPin).siblings('label')[0].children[1];
         if ($(ARAPin).prop('checked') == true) {
@@ -932,8 +935,8 @@ export function initRossMods() {
     //save state of ARA being open or closed
     $('#AraDrawerIcon').on('click', function () {
         if (!$('#AraDrawerIcon').hasClass('openIcon')) {
-            SaveLocal('ARANavOpened', 'true');
-        } else { SaveLocal('ARANavOpened', 'false'); }
+            SaveLocalAisu('ARANavOpened', 'true');
+        } else { SaveLocalAisu('ARANavOpened', 'false'); }
     });
 
     var chatbarInFocus = false;
