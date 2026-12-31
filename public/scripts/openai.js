@@ -9,6 +9,7 @@ import {
     abortStatusCheck,
     cancelStatusCheck,
     characters,
+    chat,
     event_types,
     eventSource,
     extension_prompt_roles,
@@ -46,6 +47,7 @@ import {
 import { forceCharacterEditorTokenize, getCustomStoppingStrings, persona_description_positions, power_user } from './power-user.js';
 import { SECRET_KEYS, secret_state, writeSecret } from './secrets.js';
 
+import { extractReasoningFromData } from './reasoning.js';
 import { getEventSourceStream } from './sse-stream.js';
 import {
     clamp,
@@ -3523,7 +3525,25 @@ function errIsUserAbort(err) {
     return (err.name === 'AbortError') && (err.message === 'signal is aborted without reason' || err.message === 'User aborted request.');
 }
 
-async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = null) {
+/**
+ * Tells the player what the game server repaired in the result blocks of a new reply, in one toast.
+ * `repairs`: [{ type, status: 'repaired' or 'not_applied', text }], older servers don't send it.
+ */
+function ARA_showRepairs(repairs) {
+    if (!Array.isArray(repairs)) {
+        return;
+    }
+    const valid = repairs.filter(repair => typeof repair?.text === 'string' && repair.text).slice(0, 5);
+    if (valid.length === 0) {
+        return;
+    }
+    console.info(ARA_msg_suffix, 'Repairs of the reply:', valid);
+    const isProblem = valid.some(({ status }) => status !== 'repaired');
+    const text = valid.map(({ text }) => text.slice(0, 300)).join(' ');
+    toastr[isProblem ? 'warning' : 'info'](text, 'Absolute RPG Adventure', { escapeHtml: true, timeOut: isProblem ? 10000 : 5000 });
+}
+
+async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = null, options = {}) {
     console.info(ARA_msg_suffix, 'getResult()');
     let r = await ARA_get();
     if (!r) {
@@ -3535,6 +3555,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
         return false;
     }
     const body = {
+        ...options,
         lastReply,
         generate_data_prev: ARA_removePrivateFields(generate_data_prev, chat_id),
         ARA: {
@@ -3561,6 +3582,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
             return {};
         }
         ARA_show(data);
+        ARA_showRepairs(data.game?.repairs);
         if (data.game?.promptPreemptive?.game?.summary_request) {
             ARA_summary_exclusive(() => ARA_summary_preemptive(data.game));
         }
@@ -3576,33 +3598,197 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
     return {};
 }
 
-/** These aren't a new reply of the story: background requests, the player's own message, and only a part of a reply */
-const ARA_NOT_A_NEW_REPLY = ['quiet', 'impersonate', 'continue'];
+/** These aren't a reply of the story: background requests, and the player's own message */
+const ARA_NOT_A_REPLY = ['quiet', 'impersonate'];
+
+/** A controller that also aborts when the player stops */
+function abortControllerFrom(signal) {
+    const controller = new AbortController();
+    const onAbort = () => controller.abort(signal.reason);
+    if (signal.aborted) {
+        onAbort();
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    return controller;
+}
 
 /**
- * After a reply without a review step, `ARA_getResult` corrects it and prepares the next summary.
+ * "Continue" only asks for the end of the last reply, and SillyTavern adds it to the start.
+ * Returns null for other types, or if it continues a message of the player.
+ */
+function ARA_getContinued(type, generate_data_prev) {
+    if (type !== 'continue') {
+        return null;
+    }
+    const { messages } = generate_data_prev;
+    const idx = messages.findLastIndex(message => message.role !== 'system');
+    const start = messages[idx]?.content;
+    if (messages[idx]?.role !== 'assistant' || typeof start !== 'string') {
+        return null;
+    }
+    // Text in the same line as the end of a result block would break it, and the next block
+    const join = /(^|\n)```[ \t]*$/.test(start.trimEnd()) ? '\n' : null;
+    const shown = chat[chat.length - 1]?.mes;
+    return {
+        start: join ? start.trimEnd() : start,
+        join: join ?? (start.endsWith(' ') ? '' : oai_settings.continue_postfix),
+        /** How SillyTavern has to join them, when it isn't with its own setting */
+        update: join ? { join } : undefined,
+        isShown: typeof shown === 'string' && shown.trim() === start.trim(),
+        generate_data_prev: { ...generate_data_prev, messages: messages.filter((_, i) => i !== idx) },
+    };
+}
+
+/**
+ * Sends the finished reply to `ARA_getResult`, that corrects it and prepares the next summary.
  * It's still part of the generation, so the player can't flip to another swipe before the text is in the right one.
- * Returns the reply to show, which is the same one if there's nothing to correct or the game server fails.
- * @param {string} text The finished reply
+ * Returns the text to show, the same one if there's nothing to correct or the game server fails. `continued` is for "continue".
+ */
+async function ARA_correctReply(text, { chat_id, generate_data_prev, signal, continued }) {
+    try {
+        if (!continued) {
+            const data = await ARA_getResult(text, chat_id, generate_data_prev, signal);
+            return { text: data?.game?.lastReply || text };
+        }
+        // The whole reply, or a result block that started in the first part would be broken
+        const { start, join, update } = continued;
+        const data = await ARA_getResult(start + join + text, chat_id, continued.generate_data_prev, signal, { continued: { start, join } });
+        const corrected = data?.game?.lastReply;
+        if (corrected) {
+            if (corrected.startsWith(start + join)) {
+                return { text: corrected.slice(start.length + join.length), continued: update };
+            }
+            if (continued.isShown) {
+                return { text: corrected, continued: { replace: true } };
+            }
+        }
+    } catch (error) {
+        // The reply is fine without it
+        console.error(ARA_msg_suffix, error);
+    }
+    return { text, continued: continued?.update };
+}
+
+/** Request for the results of the reply, null if the card and the config don't have a review prompt */
+function ARA_createReview(text, { messages, generate_data, game, prefill_message }) {
+    const { always, prompt, reasoning_effort, verbosity } = ARA_local?.config?.review ?? {};
+    let review_prompt = game.reviewPrompt || (always && prompt);
+    if (!review_prompt) {
+        return null;
+    }
+    text = removeResult(text);
+    const text_result = removeThinking(text);
+    const text_result_first_line = textFirstLine(text_result);
+    review_prompt = review_prompt.replace("{text_result_first_line}", text_result_first_line);
+    review_prompt = review_prompt.replace("{text_result_first_line.slice}", text_result_first_line.slice(0, 20).trim());
+
+    // Get "jb" only from user's settings, not using card's game jailbreak (get from messages instead of generate_data.messages that was modified by ARA server)
+    const last_message = messages.at(-1);
+    let jb = last_message.role == 'system' ? textAfterFirstLine(last_message.content).trim() : "";
+    if (jb) {
+        jb += "\n\n";
+    }
+
+    const N = 5;
+    const lastNMessages = generate_data.messages.slice(1).filter(msg => msg?.role !== 'system').slice(-N);
+    if (prefill_message) {
+        // Check the last 3 messages of lastNMessages and remove them if they match the prefill content
+        for (let i = lastNMessages.length - 1; i >= Math.max(0, lastNMessages.length - 3); i--) {
+            if (lastNMessages[i].content === prefill_message.content) {
+                lastNMessages.splice(i, 1);
+            }
+        }
+    }
+    const request = {
+        ...generate_data,
+        messages: [
+            generate_data.messages[0],
+            ...lastNMessages,
+            { role: "assistant", content: text_result },
+            { role: "user", content: jb + review_prompt },
+        ],
+        // Only one, even when the reply has many swipes
+        n: undefined,
+        reasoning_effort: reasoning_effort || 'low',
+        verbosity: verbosity || 'low',
+    };
+    console.debug("[ARA] review request", request);
+    return { text, request };
+}
+
+/**
+ * What happens after the AI finishes a reply, with streaming on or off: the review step that asks for its results, if there's one,
+ * and the correction. Yields the text to show each time that it changes. When the player stops, it stays as it was.
+ * @param {string} reply
  * @param {object} info
  * @param {string} info.type Request type
  * @param {object?} info.game From `ARA_prompt`, null if it wasn't used or failed
  * @param {boolean} info.hasToolCalls The real reply comes after the tools, in another request
- * @param {string} info.chat_id
+ * @param {object[]} info.messages Before `ARA_prompt`
+ * @param {object} info.generate_data Request of the reply
  * @param {object} info.generate_data_prev Request before `ARA_prompt` changed it
+ * @param {object?} info.prefill_message
+ * @param {object?} info.continued From `ARA_getContinued`
+ * @param {string} info.chat_id
+ * @param {boolean} info.stream
  * @param {AbortSignal} info.signal Aborted when the player stops
  */
-async function ARA_finishReply(text, { type, game, hasToolCalls, chat_id, generate_data_prev, signal }) {
-    if (!game || hasToolCalls || ARA_NOT_A_NEW_REPLY.includes(type) || signal.aborted || !text?.trim() || promptWasRejectedFinished(text)) {
-        return text;
+async function* ARA_finishReply(reply, info) {
+    const { type, game, hasToolCalls, continued, stream, signal } = info;
+    if (!game || hasToolCalls || ARA_NOT_A_REPLY.includes(type) || (type === 'continue' && !continued)
+        || signal.aborted || !reply?.trim() || promptWasRejectedFinished(reply)) {
+        return;
     }
-    try {
-        const data = await ARA_getResult(text, chat_id, generate_data_prev, signal);
-        return data?.game?.lastReply || text;
-    } catch (error) {
-        // The reply is fine without it
-        console.error(ARA_msg_suffix, error);
-        return text;
+    let text = reply;
+    const review = ARA_createReview(reply, info);
+    if (review) {
+        let attempts = ARA_local?.config?.review?.attempts || 8;
+        try {
+            while (true) {
+                const controller = abortControllerFrom(signal);
+                const getReview = await processResponseStream('/api/backends/chat-completions/generate', review.request, controller.signal, { stream });
+                let result = '';
+                for await (const chunk of getReview()) {
+                    result = chunk.text;
+                    text = review.text + "\n" + result;
+                    yield { text, reasoning: chunk.state?.reasoning, logprobs: chunk.logprobs, continued: continued?.update };
+                    if (signal.aborted || promptWasRejected(result)) {
+                        controller.abort("Stopped or rejected");
+                        break;
+                    }
+                }
+                if (signal.aborted) {
+                    return;
+                }
+                if (!prompResultWasRejected(result)) {
+                    break;
+                }
+                text = reply;
+                yield { text, continued: continued?.update };
+                attempts -= 1;
+                if (attempts <= 0) {
+                    attempts = parseInt(prompt("Result prompt refused/failed, try again how many times? (0 to stop/cancel)", "2")) || 0;
+                    if (attempts <= 0) {
+                        break;
+                    }
+                }
+                console.warn("[ARA] result attempts left", attempts);
+            }
+        } catch (error) {
+            if (signal.aborted) {
+                return;
+            }
+            // The reply is still good without it
+            console.error(ARA_msg_suffix, error);
+            toastr.error(ARA_msg_suffix + 'Failed asking for the results of the reply: ' + String(error?.message ?? error));
+            text = reply;
+            yield { text, continued: continued?.update };
+        }
+    }
+
+    const corrected = await ARA_correctReply(text, info);
+    if (!signal.aborted && (corrected.text !== text || corrected.continued)) {
+        yield corrected;
     }
 }
 
@@ -3622,6 +3808,23 @@ function ARA_replaceReply(data, text) {
         data.text = text;
     } else if (data.message?.content?.[0]?.text) {
         data.message.content[0].text = text;
+    }
+}
+
+/** Reasoning of the review step, after the one of the reply */
+function ARA_joinReasoning(reasoning, result) {
+    return `${reasoning}\n\n# Result Reasoning:\n\n${result}`;
+}
+
+/** Adds the reasoning of the review step to a response without streaming, if it has one already */
+function ARA_addReasoning(data, reasoning) {
+    const message = data.choices?.[0]?.message;
+    const thinking = Array.isArray(data.content) ? data.content.findLast(part => part.type === 'thinking') : null;
+    const key = ['reasoning_content', 'reasoning'].find(name => message?.[name]);
+    if (thinking) {
+        thinking.thinking = ARA_joinReasoning(thinking.thinking, reasoning);
+    } else if (key) {
+        message[key] = ARA_joinReasoning(message[key], reasoning);
     }
 }
 
@@ -5028,7 +5231,15 @@ async function processResponseStream(generate_url, generate_data, signal, { stre
             return;
         };
     } else {
-        throw new Error(`non streaming not supported, enable streaming!`);
+        const data = await response.json();
+        checkQuotaError(data);
+        checkModerationError(data);
+        if (data.error) {
+            throw new Error(data.error.message || response.statusText || 'Unknown error');
+        }
+        return async function* oneReply() {
+            yield { text: extractMessageFromData(data, 'openai'), swipes: [], toolCalls: [], state: { reasoning: extractReasoningFromData(data) } };
+        };
     }
 }
 
@@ -5241,7 +5452,9 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
             console.log("[ARA] ara_messages, added game?.planningStr", {planningStr,}, ara_messages);
         }
     }
-    const controllerStream = new AbortController();
+    const continued = game && ARA_getContinued(type, generate_data_prev);
+    const finishInfo = { type, game, messages, generate_data, generate_data_prev, prefill_message, continued, chat_id, stream, signal };
+    const controllerStream = abortControllerFrom(signal);
     const signalStream = controllerStream.signal;
 
     const generate_url = '/api/backends/chat-completions/generate';
@@ -5286,7 +5499,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
 
                 console.debug("text_stream = ", {text, swipes, state, },);
 
-                yield { text, swipes: swipes, logprobs: parseChatCompletionLogprobs(parsed), toolCalls: toolCalls, state: state };
+                yield { text, swipes: swipes, logprobs: parseChatCompletionLogprobs(parsed), toolCalls: toolCalls, state: state, continued: continued?.update };
 
                 if (promptWasRejected(text)){
                     controllerStream.abort("Prompt rejected during stream");
@@ -5295,154 +5508,12 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
                     controllerStream.abort("Aborted");
                 }
             }
-            if (!promptWasRejectedFinished(text) && power_user.absoluteRPGAdventure && chat_id && (game?.reviewPrompt || (ARA_local?.config?.review?.always && ARA_local?.config?.review?.prompt))) {
-                // const oai_settings_result = {...oai_settings, n: 1}; // No multi-choice here
-                text = removeResult(text);
-                let text_result = removeThinking(text);
-
-                const text_result_first_line = textFirstLine(text_result);
-
-                // Get "jb" only from user's settings, not using card's game jailbreak (get from messages instead of generate_data.messages that was modified by ARA server)
-                let jbMsg = null;
-                const last_message = messages.at(-1);
-                if (last_message.role == 'system') {
-                    jbMsg = last_message;
+            const { reasoning } = state;
+            for await (const step of ARA_finishReply(text, { ...finishInfo, hasToolCalls: toolCalls.length > 0 })) {
+                if (reasoning && step.reasoning) {
+                    state.reasoning = ARA_joinReasoning(reasoning, step.reasoning);
                 }
-                let jb = "";
-                if (jbMsg) {
-                    jb = textAfterFirstLine(last_message.content);
-                    if (jb) {
-                        jb = jb.trim();
-                        jb += "\n\n";
-                    }
-                }
-
-                let review_prompt = ARA_local?.config?.review?.prompt;
-                if (game?.reviewPrompt) {
-                    review_prompt = game?.reviewPrompt;
-                }
-
-                review_prompt = review_prompt.replace("{text_result_first_line}", text_result_first_line);
-                review_prompt = review_prompt.replace("{text_result_first_line.slice}", text_result_first_line.slice(0, 20).trim());
-
-                console.warn("review_prompt = ", { review_prompt: review_prompt, jb, game: game, game_reviewPrompt: game?.reviewPrompt, text_result_first_line: text_result_first_line, text_result_first_line_slice: text_result_first_line.slice(0, 20).trim() });
-
-                let review_message = jb + review_prompt
-
-                const text_message = {
-                    role: "assistant",
-                    content: text_result,
-                }
-                const conversationHistory = generate_data.messages.slice(1).filter(msg => msg?.role !== 'system');
-                const N = 5;
-                // Get the last N messages from history
-                const lastNMessages = conversationHistory.slice(-N);
-                if (prefill_message) {
-                    // Check the last 3 messages of lastNMessages and remove them if they match the prefill content
-                    const startIndex = lastNMessages.length - 1;
-                    const endIndex = Math.max(0, lastNMessages.length - 3);
-                    console.log("[ARA] Checking last 3 messages for prefill removal", { startIndex, endIndex, lastNMessages, prefill_message });
-
-                    for (let i = startIndex; i >= endIndex; i--) {
-                        if (lastNMessages[i].content === prefill_message.content) {
-                            lastNMessages.splice(i, 1);
-                        }
-                    }
-                }
-                // Remove status sheet when doing review? NO!
-                // for (let i = lastNMessages.length - 1; i >= Math.max(0, lastNMessages.length - 3); i--) {
-                //     if (lastNMessages[i].role === 'user') {
-                //         lastNMessages[i].content = ARAstringRemoveStatusSheet(lastNMessages[i].content);
-                //     }
-                // }
-
-                let result_messages = [
-                    generate_data.messages[0],
-                    ...lastNMessages,
-                    text_message,
-                    {
-                        role: "user",
-                        content: review_message,
-                    }
-                ]
-                yield { text, swipes: swipes, toolCalls: toolCalls, state: state };
-
-                // this doesn't work for some reason
-                // let { generate_data_result, stream_result, canMultiSwipe_result } = await createGenerationParameters(oai_settings, model, type, result_messages, { jsonSchema });
-                generate_data.messages = result_messages;
-                console.log("[ARA] result_messages", result_messages);
-                console.log("[ARA] generate_data", generate_data);
-                console.log("[ARA] {text, jb, }", { text, jb, });
-
-                // TODO: make this configurable on ARA_config
-                generate_data.reasoning_effort = ARA_local?.config?.review?.reasoning_effort || 'low';
-                generate_data.verbosity = ARA_local?.config?.review?.verbosity || 'low';
-
-                if (true) {
-                    let attempts = ARA_local?.config?.review?.attempts || 8;
-                    let chunk = {}
-                    let text_result = ""
-
-                    while (attempts > 0) {
-                        const controllerResult = new AbortController();
-                        const signalResult = controllerResult.signal;
-
-                        // const getStreamData = await processResponseStream(generate_url, generate_data_result, signal, {
-                        const getStreamData = await processResponseStream(generate_url, generate_data, signalResult, {
-                            stream,
-                            canMultiSwipe: false,
-                        });
-
-                        for await (chunk of getStreamData()) {
-                            // Clear console and print updated accumulated text
-                            text_result = text + "\n" + chunk.text;
-                            let reasoning = "";
-                            if (chunk?.state?.reasoning && state.reasoning) {
-                                reasoning = state.reasoning + "\n\n# Result Reasoning:\n\n" + chunk?.state?.reasoning
-                            }
-                            yield { ...chunk, state: { reasoning, }, text: text_result, };
-
-                            console.debug("text_result_stream = ",  { ...chunk, state: { reasoning, }, text: chunk.text, });
-
-                            if (signal.aborted) {
-                                controllerResult.abort("Already aborted");
-                                break;
-                            }
-                            if (promptWasRejected(chunk.text)) {
-                                controllerResult.abort("Prompt rejected");
-                                break;
-                            }
-                        }
-
-                        console.warn("[ARA] text_result, chunk", chunk);
-                        if (signal.aborted || !prompResultWasRejected(chunk.text)) {
-                            break;
-                        }
-                        attempts -= 1;
-                        if (attempts <= 0) {
-                            const attemptsAsk = prompt("Result prompt refused/failed, try again how many times? (0 to stop/cancel)", "2");
-                            attempts = parseInt(attemptsAsk) || 2;
-                        }
-                        console.warn("[ARA] result attempts left", attempts);
-                    }
-
-                    if (attempts > 0 && !signal.aborted) {
-                        // success
-                        console.warn("[ARA] text_result", {text_result, });
-                        text = text_result
-                        const data = await ARA_getResult(text, chat_id, generate_data_prev, signal);
-                        if (data?.game?.lastReply && data?.game?.lastReply !== text_result) {
-                            text = data.game.lastReply
-                            yield { text, };
-                        }
-                    }
-                }
-            } else {
-                const finished = await ARA_finishReply(text, { type, game, hasToolCalls: toolCalls.length > 0, chat_id, generate_data_prev, signal });
-                if (finished !== text && !signal.aborted) {
-                    text = finished;
-                    yield { text, swipes, toolCalls, state };
-                }
+                yield { text: step.text, swipes, logprobs: step.logprobs, toolCalls, state, continued: step.continued };
             }
             return;
         };
@@ -5467,10 +5538,19 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
 
         if (game && !jsonSchema) {
             const text = extractMessageFromData(data, 'openai');
-            const finished = await ARA_finishReply(text, { type, game, hasToolCalls: ToolManager.hasToolCalls(data), chat_id, generate_data_prev, signal });
-            if (finished !== text) {
-                ARA_replaceReply(data, finished);
+            let last = { text, continued: continued?.update };
+            let reasoning = null;
+            for await (const step of ARA_finishReply(text, { ...finishInfo, hasToolCalls: ToolManager.hasToolCalls(data) })) {
+                last = step;
+                reasoning = step.reasoning || reasoning;
             }
+            if (last.text !== text) {
+                ARA_replaceReply(data, last.text);
+            }
+            if (reasoning) {
+                ARA_addReasoning(data, reasoning);
+            }
+            data.continued = last.continued;
         }
 
         return data;

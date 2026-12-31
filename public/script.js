@@ -3513,6 +3513,19 @@ function hideStopButton() {
     }
 }
 
+/**
+ * Start of the message that "continue" adds to. The Absolute RPG Adventure server might correct it, or need another separator.
+ * @param {string} start With the separator of the settings
+ * @param {{join?: string, replace?: boolean}} [continued] `replace` when the new text already has the start
+ * @returns {string}
+ */
+function joinContinued(start, continued) {
+    if (continued?.replace) {
+        return '';
+    }
+    return start && continued?.join ? start.trimEnd() + continued.join : start;
+}
+
 class StreamingProcessor {
     /**
      * Creates a new streaming processor.
@@ -3848,7 +3861,7 @@ class StreamingProcessor {
         try {
             const sw = new Stopwatch(1000 / power_user.streaming_fps);
             const timestamps = [];
-            for await (const { text, swipes, logprobs, toolCalls, state } of this.generator()) {
+            for await (const { text, swipes, logprobs, toolCalls, state, continued } of this.generator()) {
                 const now = Date.now();
                 timestamps.push(now);
                 if (!this.timeToFirstToken) {
@@ -3860,6 +3873,7 @@ class StreamingProcessor {
 
                 this.toolCalls = toolCalls;
                 this.result = text;
+                this.continueMessage = joinContinued(this.continueMessage, continued);
                 this.swipes = Array.from(swipes ?? []);
                 if (logprobs) {
                     this.messageLogprobs.push(...(Array.isArray(logprobs) ? logprobs : [logprobs]));
@@ -5378,7 +5392,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             });
 
             if (isContinue) {
-                getMessage = continue_mag + getMessage;
+                getMessage = (streamingProcessor?.continueMessage ?? continue_mag) + getMessage;
             }
 
             const isStreamFinished = streamingProcessor && !streamingProcessor.isStopped && streamingProcessor.isFinished;
@@ -5483,7 +5497,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         }
 
         if (isContinue) {
-            continue_mag = promptReasoning.removePrefix(continue_mag);
+            continue_mag = joinContinued(promptReasoning.removePrefix(continue_mag), data.continued);
             getMessage = continue_mag + getMessage;
         }
 
