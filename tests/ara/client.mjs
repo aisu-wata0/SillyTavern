@@ -44,7 +44,7 @@ test('the config comes from the settings, or from the copy in the browser, or is
     const start = (settings, stored = {}) => {
         const ARA_local = {};
         const page = load(openai, ['ARA_settingsSetText', 'loadAbsoluteRPGAdventureSettings', 'ARA_configLoad'], {
-            ARA_local, ARA_config_default_txt: 'default', ARA_updateServerURL: text => text,
+            ARA_local, ARA_config_default_txt: 'default', ARA_updateConfigText: text => text,
             ARA_parse_config_txt: (text) => { if (text === 'broken') throw new Error(text); return { text }; },
             ARA_configSetUI: () => {}, ARA_configReset: () => {}, saveSettingsDebounced: () => {},
             ARA_msg_suffix: '', console: { info() {}, error() {} },
@@ -61,7 +61,7 @@ test('the config comes from the settings, or from the copy in the browser, or is
 });
 
 test('the regexes of the default config work', () => {
-    const text = openai.match(/const ARA_config_default_txt = ARA_updateServerURL\((".*")\);?\n/)[1];
+    const text = openai.match(/const ARA_config_default_txt = ARA_updateConfigText\((".*")\);?\n/)[1];
     const config = new Function(`return ${new Function(`return ${text}`)()}`)();
     const regexes = [];
     const find = (value, key) => {
@@ -88,4 +88,20 @@ test('long replies with blacklisted words are accepted from a length that can be
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'a bad one'), true);
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'abc'), true);
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, ''), false);
+});
+
+test('configs saved with the old default are the same as the new one', () => {
+    const start = openai.indexOf('const ARA_SERVER_URL = ');
+    const code = openai.slice(start, openai.indexOf('/** Headers of every request', start));
+    const update = new Function(`${code}\nreturn ARA_updateConfigText;`)();
+    const text = new Function(`return ${openai.match(/const ARA_config_default_txt = ARA_updateConfigText\((".*")\);?\n/)[1]}`)();
+    const right = update(text);
+    assert.strictEqual(update(right), right);
+    const lost = [String.raw`"\\[[\\s\\S]+?\\]"`, String.raw`"\\(OOC:?[\\s\\S]*?\\)"`, String.raw`"<instruct>[\\s\\S]+?</instruct>"`, String.raw`"\\d+"`];
+    const old = lost.reduce((all, regex) => {
+        assert.ok(all.includes(regex), regex);
+        return all.replaceAll(regex, () => regex.replaceAll('\\\\', '\\'));
+    }, right);
+    assert.notStrictEqual(old, right);
+    assert.strictEqual(update(old), right);
 });
