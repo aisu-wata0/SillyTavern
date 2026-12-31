@@ -4680,6 +4680,14 @@ async function deleteSwipeCallback(_, arg) {
     // Take the provided argument. Null if none provided, which will target the current swipe.
     const swipeId = arg && !isNaN(Number(arg)) ? (Number(arg) - 1) : null;
 
+    try {
+        await waitUntilCondition(() => !is_send_press && !is_group_generating, 10000, 100);
+    } catch {
+        console.warn('Timeout waiting for generation unlock');
+        toastr.warning(t`Cannot run /delswipe command while the reply is being generated.`);
+        return '';
+    }
+
     const newSwipeId = await deleteSwipe(swipeId);
 
     return String(newSwipeId);

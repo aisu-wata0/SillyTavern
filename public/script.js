@@ -9332,6 +9332,12 @@ export function hideSwipeButtons({ hideCounters = false } = {}) {
  * @returns {Promise<number>|undefined} - The ID of the new swipe after deletion.
  */
 export async function deleteSwipe(swipeId = null, messageId = chat.length - 1) {
+    if (isGenerating()) {
+        // The reply being written would end up in another swipe
+        toastr.warning(t`Cannot delete a swipe while the reply is being generated.`);
+        return;
+    }
+
     if (swipeId != null) {
         swipeId = Number(swipeId);
         if (!Number.isInteger(swipeId) || swipeId < 0) {
