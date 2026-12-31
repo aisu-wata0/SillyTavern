@@ -76,3 +76,17 @@ test('the regexes of the default config work', () => {
         assert.ok(matches(example), example);
     }
 });
+
+test('long replies with blacklisted words are accepted from a length that can be changed', () => {
+    const filtered = (options, text) => load(read('../../public/scripts/power-user.js'), ['generatedTextFiltered'], {
+        console: { log() {} },
+        power_user: { auto_swipe_minimum_length: 5, auto_swipe_blacklist: ['bad'], auto_swipe_blacklist_threshold: 1, ...options },
+    }).generatedTextFiltered(text);
+    const long = 'bad ' + 'x'.repeat(1000);
+    assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, long), false);
+    assert.strictEqual(filtered({ auto_swipe_acceptable_length: 2000 }, long), true);
+    assert.strictEqual(filtered({ auto_swipe_acceptable_length: 0 }, long), true);
+    assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'a bad one'), true);
+    assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'abc'), true);
+    assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, ''), false);
+});

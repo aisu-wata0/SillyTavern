@@ -179,6 +179,8 @@ export const power_user = {
     gestures: true,
     auto_swipe: false,
     auto_swipe_minimum_length: 0,
+    /** Replies this long are accepted even with blacklisted words, 0 to always check them */
+    auto_swipe_acceptable_length: 1000,
     auto_swipe_blacklist: [],
     auto_swipe_blacklist_threshold: 2,
     auto_scroll_chat_to_bottom: true,
@@ -1661,6 +1663,7 @@ export async function loadPowerUserSettings(settings, data) {
     $('#gestures-checkbox').prop('checked', power_user.gestures);
     $('#auto_swipe').prop('checked', power_user.auto_swipe);
     $('#auto_swipe_minimum_length').val(power_user.auto_swipe_minimum_length);
+    $('#auto_swipe_acceptable_length').val(power_user.auto_swipe_acceptable_length);
     $('#auto_swipe_blacklist').val(power_user.auto_swipe_blacklist.join(', '));
     $('#auto_swipe_blacklist_threshold').val(power_user.auto_swipe_blacklist_threshold);
     $('#custom_stopping_strings').text(power_user.custom_stopping_strings);
@@ -3053,7 +3056,6 @@ export function generatedTextFiltered(text) {
     // Make sure a generated text is non-empty
     // Otherwise we might get in a loop with a broken API
     text = text.trim();
-    power_user.auto_swipe_on_empty_response
     if (text.length == 0) {
         if (power_user.auto_swipe_on_empty_response) {
             console.log('[auto_swipe] Generated text is empty');
@@ -3068,10 +3070,9 @@ export function generatedTextFiltered(text) {
                 return true;
             }
         }
-        power_user.auto_swipe_acceptable_length = 1000
         if (power_user.auto_swipe_acceptable_length) {
             if (text.length >= power_user.auto_swipe_acceptable_length) {
-                console.log('[auto_swipe] Generated text size too small');
+                console.log('[auto_swipe] Generated text is long enough to be accepted');
                 return false;
             }
         }
@@ -3608,6 +3609,14 @@ jQuery(() => {
         const number = Number($(this).val());
         if (!isNaN(number)) {
             power_user.auto_swipe_minimum_length = number;
+            saveSettingsDebounced();
+        }
+    });
+
+    $('#auto_swipe_acceptable_length').on('input', function () {
+        const number = Number($(this).val());
+        if (!isNaN(number)) {
+            power_user.auto_swipe_acceptable_length = number;
             saveSettingsDebounced();
         }
     });
