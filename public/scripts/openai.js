@@ -1914,6 +1914,8 @@ let ARA_local = {
         idxEndGlobal: '-1',
     },
     regeneratingSummary: false,
+    /** By chat_id, see `ARA_removePrivateFields` */
+    privateFields: {},
 
     loaded: false,
 
@@ -3142,7 +3144,7 @@ async function ARA_generateSummary(signal) {
         toastr.info(ARA_msg_suffix + `Generating a new summary: ${summary_request.summary.idxEndGlobal}`);
     }
 
-    const generate_data = summary_request.summary.body;
+    const generate_data = ARA_restorePrivateFields(summary_request.summary.body, summary_request.chat_id);
     const generate_url = '/api/backends/chat-completions/generate';
     const response = await fetch(generate_url, {
         method: 'POST',
@@ -3197,6 +3199,48 @@ function ARA_config_overrides() {
     return objDiff(ARA_local.config, ARA_config_default);
 }
 
+/** Settings that the game server uses. The others stay here, some have passwords and keys */
+const ARA_OAI_SETTINGS = [
+    'chat_completion_source',
+    'openai_max_context',
+    'openai_max_tokens',
+    'new_chat_prompt',
+    'new_example_chat_prompt',
+];
+
+/** Fields of `generate_data` with passwords and keys, or that say where the request to the AI goes. An address can have a key too */
+const ARA_PRIVATE_FIELDS = [
+    'reverse_proxy',
+    'proxy_password',
+    'custom_url',
+    'custom_include_headers',
+    'custom_include_body',
+    'custom_exclude_body',
+    'azure_base_url',
+    'azure_deployment_name',
+    'vertexai_express_project_id',
+    'workers_ai_account_id',
+];
+
+function ARA_isPrivateField(name) {
+    return ARA_PRIVATE_FIELDS.includes(name) || /password|secret|api_?key|authorization|headers/i.test(name);
+}
+
+function ARA_pickFields(generate_data, isPrivate) {
+    return Object.fromEntries(Object.entries(generate_data ?? {}).filter(([name]) => ARA_isPrivateField(name) === isPrivate));
+}
+
+/** Copy of `generate_data` that can be sent to the game server. What is private is remembered for the summaries of the chat */
+function ARA_removePrivateFields(generate_data, chat_id) {
+    ARA_local.privateFields[chat_id] = ARA_pickFields(generate_data, true);
+    return ARA_pickFields(generate_data, false);
+}
+
+/** Puts back what wasn't sent, to make the request to the AI. The game server can't choose these fields */
+function ARA_restorePrivateFields(generate_data, chat_id) {
+    return { ...ARA_pickFields(generate_data, false), ...ARA_local.privateFields[chat_id] };
+}
+
 function ARA_requestConfig() {
     // const userSettings = promptManager.serviceSettings;
 
@@ -3204,7 +3248,7 @@ function ARA_requestConfig() {
 
     return {
         ...configOverrides,
-        oai_settings,
+        oai_settings: Object.fromEntries(ARA_OAI_SETTINGS.map(name => [name, oai_settings[name]])),
         // userSettings,
     };
 }
@@ -3305,7 +3349,7 @@ async function ARA_prompt(generate_data, chat_id, signal) {
     }
 
     const body = {
-        generate_data,
+        generate_data: ARA_removePrivateFields(generate_data, chat_id),
         ARA: {
             ...ARA,
             config: ARA_requestConfig(),
@@ -3336,6 +3380,9 @@ async function ARA_prompt(generate_data, chat_id, signal) {
         }
     }
     ARA_show(data);
+    if (data.generate_data) {
+        data.generate_data = ARA_restorePrivateFields(data.generate_data, chat_id);
+    }
     return data;
 }
 
@@ -3445,7 +3492,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
     }
     const body = {
         lastReply,
-        generate_data_prev,
+        generate_data_prev: ARA_removePrivateFields(generate_data_prev, chat_id),
         ARA: {
             ...ARA,
             config: ARA_requestConfig(),
