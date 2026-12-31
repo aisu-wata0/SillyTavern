@@ -13,6 +13,7 @@ import {
     eventSource,
     extension_prompt_roles,
     extension_prompt_types,
+    extractMessageFromData,
     Generate,
     getExtensionPrompt,
     getExtensionPromptMaxDepth,
@@ -3546,6 +3547,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
         method: 'POST',
         body: JSON.stringify(body),
         headers: ARA_headers,
+        signal,
     };
     try {
         const res = await fetchWithTimeout(ARA_local.config.url + '/getResult', post, ARA_local.config.request_result_timeout_ms);
@@ -3555,13 +3557,16 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
             ARA_showErrorMsg(String(data.game.error).split('\n')[0]);
             return {};
         }
+        if (signal?.aborted) {
+            return {};
+        }
         ARA_show(data);
         if (data.game?.promptPreemptive?.game?.summary_request) {
             ARA_summary_exclusive(() => ARA_summary_preemptive(data.game));
         }
         return data;
     } catch (err) {
-        if (errIsUserAbort(err)) {
+        if (signal?.aborted || errIsUserAbort(err)) {
             return {};
         }
         let errorMsg = ARA_msg_suffix + 'Failed getting game results from game server: ';
@@ -3571,6 +3576,53 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
     return {};
 }
 
+/** These aren't a new reply of the story: background requests, the player's own message, and only a part of a reply */
+const ARA_NOT_A_NEW_REPLY = ['quiet', 'impersonate', 'continue', 'swipe'];
+
+/**
+ * After a reply without a review step, `ARA_getResult` corrects it and prepares the next summary.
+ * Returns the reply to show, which is the same one if there's nothing to correct or the game server fails.
+ * @param {string} text The finished reply
+ * @param {object} info
+ * @param {string} info.type Request type
+ * @param {object?} info.game From `ARA_prompt`, null if it wasn't used or failed
+ * @param {boolean} info.hasToolCalls The real reply comes after the tools, in another request
+ * @param {string} info.chat_id
+ * @param {object} info.generate_data_prev Request before `ARA_prompt` changed it
+ * @param {AbortSignal} info.signal Aborted when the player stops
+ */
+async function ARA_finishReply(text, { type, game, hasToolCalls, chat_id, generate_data_prev, signal }) {
+    if (!game || hasToolCalls || ARA_NOT_A_NEW_REPLY.includes(type) || signal.aborted || !text?.trim() || promptWasRejectedFinished(text)) {
+        return text;
+    }
+    try {
+        const data = await ARA_getResult(text, chat_id, generate_data_prev, signal);
+        return data?.game?.lastReply || text;
+    } catch (error) {
+        // The reply is fine without it
+        console.error(ARA_msg_suffix, error);
+        return text;
+    }
+}
+
+/** Puts another text in a response without streaming, in the place where `extractMessageFromData` finds it */
+function ARA_replaceReply(data, text) {
+    const parts = Array.isArray(data.content) ? data.content : null;
+    const choice = data.choices?.[0];
+    if (parts) {
+        const first = parts.find(part => part.type === 'text');
+        data.content = parts.filter(part => part.type !== 'text' || part === first);
+        first.text = text;
+    } else if (choice?.message?.content) {
+        choice.message.content = text;
+    } else if (choice?.text) {
+        choice.text = text;
+    } else if (data.text) {
+        data.text = text;
+    } else if (data.message?.content?.[0]?.text) {
+        data.message.content[0].text = text;
+    }
+}
 
 /**
  * @param {any} data
@@ -5373,16 +5425,22 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
                         console.warn("[ARA] result attempts left", attempts);
                     }
 
-                    if (attempts > 0) {
+                    if (attempts > 0 && !signal.aborted) {
                         // success
                         console.warn("[ARA] text_result", {text_result, });
                         text = text_result
-                        const data = await ARA_getResult(text, chat_id, generate_data_prev, null);
+                        const data = await ARA_getResult(text, chat_id, generate_data_prev, signal);
                         if (data?.game?.lastReply && data?.game?.lastReply !== text_result) {
                             text = data.game.lastReply
                             yield { text, };
                         }
                     }
+                }
+            } else {
+                const finished = await ARA_finishReply(text, { type, game, hasToolCalls: toolCalls.length > 0, chat_id, generate_data_prev, signal });
+                if (finished !== text && !signal.aborted) {
+                    text = finished;
+                    yield { text, swipes, toolCalls, state };
                 }
             }
             return;
@@ -5404,6 +5462,14 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
             // Delay is required to allow the active message to be updated to
             // the one we are generating (happens right after sendOpenAIRequest)
             delay(1).then(() => saveLogprobsForActiveMessage(logprobs, null));
+        }
+
+        if (game && !jsonSchema) {
+            const text = extractMessageFromData(data, 'openai');
+            const finished = await ARA_finishReply(text, { type, game, hasToolCalls: ToolManager.hasToolCalls(data), chat_id, generate_data_prev, signal });
+            if (finished !== text) {
+                ARA_replaceReply(data, finished);
+            }
         }
 
         return data;
