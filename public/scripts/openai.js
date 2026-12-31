@@ -3311,12 +3311,12 @@ async function ARA_summary_req_update(summary_text, edit, mock, signal = null) {
             // asking for another summary, this one failed somehow
             console.warn(ARA_msg_suffix, data.game.error);
             // If it was too long, there's another request that asks for a shorter one
-            throw Object.assign(new Error(data.game.error), { summary_request: data.game.summary_request });
+            throw Object.assign(new Error(data.game.error), { summary_request: data.game.summary_request, isPart: data.game.summaryPart === true });
         }
     } catch (error) {
         console.error(error);
         const errorMsg = `while sending summary back: ${error.message}`;
-        throw Object.assign(new Error(errorMsg), { summary_request: error.summary_request });
+        throw Object.assign(new Error(errorMsg), { summary_request: error.summary_request, isPart: error.isPart });
     }
     return data;
 }
@@ -3356,6 +3356,10 @@ async function ARA_summary_regenerate(mock = false) {
             ARA_summary_title_button.onclick = null;
             ARA_summary_title_button.style.display = 'none';
 
+            if (error.isPart) {
+                ARA_summary_title.textContent = summary_title_before;
+                throw error;
+            }
             const errorMsg = 'while getting summary';
             console.error(ARA_msg_suffix + "ARA_summary_regenerate(): " + error);
             toastr.error(ARA_msg_suffix + `Error ${errorMsg}`);
@@ -3468,6 +3472,13 @@ async function ARA_summaryIfRequested(game, mock = false) {
                 // success
                 break;
             } catch (error) {
+                if (error.isPart && error.summary_request) {
+                    // It worked, but the story is too long for only one request. Each part has all of the attempts
+                    ARA_summary_add(error.summary_request);
+                    ARA_local.summaryTriesLeft = ARA_local.config.summary.retryAttempts;
+                    toastr.info(ARA_msg_suffix + 'The story is long, so it\'s summarized in parts. Writing the next one');
+                    continue;
+                }
                 // check error message string
                 if (error.message.startsWith("Summary generation: got error")) {
                     console.warn(ARA_msg_suffix, 'sleeping on API error', error);

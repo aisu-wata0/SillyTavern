@@ -105,3 +105,20 @@ test('configs saved with the old default are the same as the new one', () => {
     assert.notStrictEqual(old, right);
     assert.strictEqual(update(old), right);
 });
+
+test('a summary in parts continues with the next part, each with all of the attempts', async () => {
+    const added = [];
+    const answers = ['fails', 'part', 'fails', 'part', 'part', 'done'];
+    const { ARA_summaryIfRequested } = load(openai, ['ARA_summaryIfRequested'], {
+        ARA_local: { config: { summary: { retryAttempts: 2 } } }, ARA_msg_suffix: '', delay: async () => {},
+        console: { info() {}, warn() {} }, toastr: { info() {} }, ARA_showErrorMsg: assert.fail,
+        ARA_summary_add: (request) => added.push(request),
+        ARA_summary_regenerate: async () => {
+            const answer = answers.shift();
+            if (answer === 'done') return { generate_data: {}, game: {} };
+            throw Object.assign(new Error(answer), answer === 'part' ? { isPart: true, summary_request: `after ${added.length}` } : {});
+        },
+    });
+    assert.ok((await ARA_summaryIfRequested({ summary_request: 'first' })).generate_data);
+    assert.deepStrictEqual(added, ['first', 'after 1', 'after 2', 'after 3']);
+});
