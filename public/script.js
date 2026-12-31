@@ -6107,7 +6107,7 @@ function setInContextMessages(msgInContextCount, type) {
  */
 export async function sendGenerationRequest(type, data, options = {}) {
     if (main_api === 'openai') {
-        return await sendOpenAIRequest(type, data.prompt, abortController.signal, options, characters[this_chid].chat);
+        return await sendOpenAIRequest(type, data.prompt, abortController.signal, options, getCurrentChatId());
     }
 
     if (main_api === 'koboldhorde') {
@@ -6143,7 +6143,7 @@ export async function sendStreamingRequest(type, data, options = {}) {
 
     switch (main_api) {
         case 'openai':
-            return await sendOpenAIRequest(type, data.prompt, streamingProcessor.abortController.signal, options, characters[this_chid].chat);
+            return await sendOpenAIRequest(type, data.prompt, streamingProcessor.abortController.signal, options, getCurrentChatId());
         case 'textgenerationwebui':
             return await generateTextGenWithStreaming(data, streamingProcessor.abortController.signal);
         case 'novel':

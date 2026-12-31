@@ -22,3 +22,20 @@ test('background requests of extensions are not of a chat', () => {
     const calls = takeFunction(script, 'generateRawData').match(/sendOpenAIRequest\(.*\)/g);
     assert.deepStrictEqual(calls, ['sendOpenAIRequest(\'quiet\', generateData, abortController.signal, { jsonSchema })']);
 });
+
+test('the game server gets the chat of the group or of the character, and nothing without one', async () => {
+    const ask = async (page) => {
+        const chats = [];
+        const { sendGenerationRequest, sendStreamingRequest } = load(script, ['sendGenerationRequest', 'sendStreamingRequest', 'getCurrentChatId'], {
+            main_api: 'openai', abortController: { signal: {} }, streamingProcessor: { abortController: { signal: {} } },
+            sendOpenAIRequest: async (_type, _prompt, _signal, _options, chat_id) => chats.push(chat_id),
+            characters: [{ chat: 'of the character' }], groups: [{ id: 'g', chat_id: 'of the group' }], selected_group: null, this_chid: undefined, ...page,
+        });
+        await sendGenerationRequest('normal', {});
+        await sendStreamingRequest('normal', {});
+        return chats;
+    };
+    assert.deepStrictEqual(await ask({ this_chid: 0 }), ['of the character', 'of the character']);
+    assert.deepStrictEqual(await ask({ this_chid: 0, selected_group: 'g' }), ['of the group', 'of the group']);
+    assert.deepStrictEqual(await ask({}), [undefined, undefined]);
+});
