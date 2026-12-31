@@ -60,3 +60,19 @@ test('the config comes from the settings, or from the copy in the browser, or is
     assert.strictEqual(start({}), 'default');
     assert.strictEqual(start({}, { 'ARA_local.config_text': 'broken' }), 'default');
 });
+
+test('the regexes of the default config work', () => {
+    const text = openai.match(/const ARA_config_default_txt = ARA_updateServerURL\((".*")\);?\n/)[1];
+    const config = new Function(`return ${new Function(`return ${text}`)()}`)();
+    const regexes = [];
+    const find = (value, key) => {
+        if (typeof value === 'string' && /regex/i.test(key)) regexes.push(value);
+        else if (value && typeof value === 'object') Object.entries(value).forEach(([name, inside]) => find(inside, name));
+    };
+    find(config, '');
+    assert.ok(regexes.length >= 3);
+    const matches = (example) => regexes.some(regex => example.match(new RegExp(regex))?.[0] === example);
+    for (const example of ['[a note]', '(OOC: hello)', '<instruct>be brief</instruct>']) {
+        assert.ok(matches(example), example);
+    }
+});
