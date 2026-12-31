@@ -2134,6 +2134,8 @@ function ARA_summary_add(summary_request) {
     let chat_id = summary_request.chat_id;
     let chat = ARA_local.chats[chat_id];
     let idxEndGlobal = String(summary_request.summary.idxEndGlobal);
+    // It's empty before the first summary of the chat
+    chat.summaries ??= {};
     if (chat.summaries[idxEndGlobal]) {
         console.warn(ARA_msg_suffix, 'ARA_summary_add()', 'Existing summary request', JSON.parse(JSON.stringify(chat.summaries[idxEndGlobal])), '\n overwrite', summary_request);
     }
