@@ -16,7 +16,7 @@ const takeFunction = (text, name) => {
     return text.slice(start, text.indexOf('\n}\n', start) + 2).replace(/^export /, '');
 };
 const functions = [
-    'sendOpenAIRequest', 'ARA_getResult', 'ARA_finishReply', 'ARA_correctReply', 'ARA_createReview', 'ARA_getContinued', 'ARA_replaceReply',
+    'sendOpenAIRequest', 'ARA_getResult', 'ARA_finishReply', 'ARA_correctReply', 'ARA_createReview', 'ARA_getContinued', 'ARA_getJoin', 'ARA_replaceReply',
     'ARA_joinReasoning', 'ARA_addReasoning', 'ARA_showRepairs', 'abortControllerFrom', 'ARA_injectLatestStoryLine', 'processResponseStream', 'promptWasRejected',
     'promptWasRejectedFinished', 'prompResultWasRejected', 'removeResult', 'removeThinking', 'textFirstLine', 'textAfterFirstLine',
     'errIsUserAbort', 'fetchWithTimeout',
@@ -130,7 +130,8 @@ async function run({
     const send = new Function(...Object.keys(env), code)(...Object.values(env));
 
     // As Generate and StreamingProcessor of script.js do
-    let start = type === 'continue' ? shown + ' ' : '';
+    const first = type === 'continue' ? shown + ' ' : '';
+    let start = first;
     let text = '';
     let reasoning = '';
     let response = null;
@@ -144,7 +145,7 @@ async function run({
                 }
                 text = chunk.text;
                 reasoning = chunk.state?.reasoning || reasoning;
-                start = joinContinued(start, chunk.continued);
+                start = joinContinued(first, chunk.continued);
             }
         } else {
             response = result;
@@ -267,17 +268,26 @@ test('continue sends the whole reply, and only its end is added', async () => {
     const story = await play('The goblin', 'falls.');
     assert.strictEqual(story.text, 'The goblin falls.');
     assert.strictEqual(story.results[0].lastReply, 'The goblin falls.');
-    assert.deepStrictEqual(story.results[0].continued, { start: 'The goblin', join: ' ' });
+    assert.deepStrictEqual(story.results[0].continued, { postfix: ' ' });
     assert.deepStrictEqual(story.results[0].generate_data_prev.messages.map(({ content }) => content), ['I attack', 'Continue']);
     assert.strictEqual(story.summaries, 1);
 
     // The end of a block needs a new line
     assert.strictEqual((await play(REPLY, 'You rest.')).text, `${CORRECTED}\nYou rest.`);
     // The correction changed the start, and the join
-    const numbers = await play('```\nHP: 10 - 3', '= 8\n```');
+    const numbers = await play('```\nHP: 10 - 3', '= 8\n```', { correct: (text) => text.replace(' [cut?] ', ' ') });
     assert.strictEqual(numbers.text, '```\nHP: 10 - 3 = 7\n```');
-    const joined = await play('```\nHP: 7', 'Gold: 1\n```', { correct: (text) => text.replace('7 Gold', '7\nGold') });
+    const joined = await play('```\nHP: 7', 'Gold: 1\n```', { correct: (text) => text.replace('7 [cut?] Gold', '7\nGold') });
     assert.strictEqual(joined.text, '```\nHP: 7\nGold: 1\n```');
+    // Values that were cut. Without an answer of the game server the mark stays, and the line isn't applied
+    for (const [start, added, expected] of [
+        ['```\nHP: 1', '00\n```', '```\nHP: 1 [cut?] 00\n```'], ['```\nHP: 1', ' 00\n```', '```\nHP: 1 [cut?]  00\n```'],
+        ['```\nHeal', ' it\n```', '```\nHeal it\n```'], ['```\nHP: 1', '\nMP: 1\n```', '```\nHP: 1\nMP: 1\n```'],
+        ['``', '`\nHP: 1\n```', '```\nHP: 1\n```'], [`${STORY} 1`, '00', `${STORY} 1 00`], [`${CORRECTED}\n\n1`, '00', `${CORRECTED}\n\n1 00`],
+    ]) {
+        assert.strictEqual((await play(start, added)).text, expected);
+        assert.strictEqual((await play(start, added, { resultFails: true })).text, expected);
+    }
     // The review sees and replaces only what was added
     const reviewed = await play('The goblin', 'falls.', { review: true, ai: ['falls.', RESULTS] });
     assert.strictEqual(reviewed.text, `The goblin falls.\n${RESULTS.replace('= 8', '= 4')}`);

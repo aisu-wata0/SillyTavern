@@ -3626,17 +3626,38 @@ function ARA_getContinued(type, generate_data_prev) {
     if (messages[idx]?.role !== 'assistant' || typeof start !== 'string') {
         return null;
     }
-    // Text in the same line as the end of a result block would break it, and the next block
-    const join = /(^|\n)```[ \t]*$/.test(start.trimEnd()) ? '\n' : null;
     const shown = chat[chat.length - 1]?.mes;
     return {
-        start: join ? start.trimEnd() : start,
-        join: join ?? (start.endsWith(' ') ? '' : oai_settings.continue_postfix),
-        /** How SillyTavern has to join them, when it isn't with its own setting */
-        update: join ? { join } : undefined,
+        start: start.trimEnd(),
         isShown: typeof shown === 'string' && shown.trim() === start.trim(),
         generate_data_prev: { ...generate_data_prev, messages: messages.filter((_, i) => i !== idx) },
     };
+}
+
+/**
+ * How to join the first part and what "continue" added, when the setting of SillyTavern could break a result block.
+ * In the middle of a line of results it isn't known here if there's a space (`Gold: 1` and `00`). `[cut?]` marks the position:
+ * the game server replaces it when it's clear, and doesn't apply the line while it has it.
+ * @returns {{join: string}|undefined}
+ */
+function ARA_getJoin(continued, text) {
+    if (!continued) {
+        return undefined;
+    }
+    const { start } = continued;
+    if (/(^|\n)```$/.test(start)) {
+        // Text in the same line as the end of a block would break it, and the next block
+        return { join: '\n' };
+    }
+    if (/(^|\n)[`~]{1,2}$/.test(start) && /^[`~]/.test(text)) {
+        return { join: '' };
+    }
+    const isInBlock = (start.match(/^[ \t]*(```|~~~)/gm)?.length ?? 0) % 2 === 1;
+    if (!isInBlock) {
+        return undefined;
+    }
+    const isCutNumber = /\d$/.test(start) && /^[ \t]*\d/.test(text);
+    return { join: /^\s/.test(text) && !isCutNumber ? '' : ' [cut?] ' };
 }
 
 /**
@@ -3651,12 +3672,14 @@ async function ARA_correctReply(text, { chat_id, generate_data_prev, signal, con
             return { text: data?.game?.lastReply || text };
         }
         // The whole reply, or a result block that started in the first part would be broken
-        const { start, join, update } = continued;
-        const data = await ARA_getResult(start + join + text, chat_id, continued.generate_data_prev, signal, { continued: { start, join } });
+        const { start } = continued;
+        const postfix = oai_settings.continue_postfix;
+        const join = ARA_getJoin(continued, text)?.join ?? postfix;
+        const data = await ARA_getResult(start + join + text, chat_id, continued.generate_data_prev, signal, { continued: { postfix } });
         const corrected = data?.game?.lastReply;
         if (corrected) {
-            if (corrected.startsWith(start + join)) {
-                return { text: corrected.slice(start.length + join.length), continued: update };
+            if (corrected.startsWith(start)) {
+                return { text: corrected.slice(start.length), continued: { join: '' } };
             }
             if (continued.isShown) {
                 return { text: corrected, continued: { replace: true } };
@@ -3666,7 +3689,7 @@ async function ARA_correctReply(text, { chat_id, generate_data_prev, signal, con
         // The reply is fine without it
         console.error(ARA_msg_suffix, error);
     }
-    return { text, continued: continued?.update };
+    return { text, continued: ARA_getJoin(continued, text) };
 }
 
 /** Request for the results of the reply, null if the card and the config don't have a review prompt */
@@ -3751,7 +3774,7 @@ async function* ARA_finishReply(reply, info) {
                 for await (const chunk of getReview()) {
                     result = chunk.text;
                     text = review.text + "\n" + result;
-                    yield { text, reasoning: chunk.state?.reasoning, logprobs: chunk.logprobs, continued: continued?.update };
+                    yield { text, reasoning: chunk.state?.reasoning, logprobs: chunk.logprobs, continued: ARA_getJoin(continued, text) };
                     if (signal.aborted || promptWasRejected(result)) {
                         controller.abort("Stopped or rejected");
                         break;
@@ -3764,7 +3787,7 @@ async function* ARA_finishReply(reply, info) {
                     break;
                 }
                 text = reply;
-                yield { text, continued: continued?.update };
+                yield { text, continued: ARA_getJoin(continued, text) };
                 attempts -= 1;
                 if (attempts <= 0) {
                     attempts = parseInt(prompt("Result prompt refused/failed, try again how many times? (0 to stop/cancel)", "2")) || 0;
@@ -3782,7 +3805,7 @@ async function* ARA_finishReply(reply, info) {
             console.error(ARA_msg_suffix, error);
             toastr.error(ARA_msg_suffix + 'Failed asking for the results of the reply: ' + String(error?.message ?? error));
             text = reply;
-            yield { text, continued: continued?.update };
+            yield { text, continued: ARA_getJoin(continued, text) };
         }
     }
 
@@ -5499,7 +5522,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
 
                 console.debug("text_stream = ", {text, swipes, state, },);
 
-                yield { text, swipes: swipes, logprobs: parseChatCompletionLogprobs(parsed), toolCalls: toolCalls, state: state, continued: continued?.update };
+                yield { text, swipes: swipes, logprobs: parseChatCompletionLogprobs(parsed), toolCalls: toolCalls, state: state, continued: ARA_getJoin(continued, text) };
 
                 if (promptWasRejected(text)){
                     controllerStream.abort("Prompt rejected during stream");
@@ -5538,7 +5561,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
 
         if (game && !jsonSchema) {
             const text = extractMessageFromData(data, 'openai');
-            let last = { text, continued: continued?.update };
+            let last = { text, continued: ARA_getJoin(continued, text) };
             let reasoning = null;
             for await (const step of ARA_finishReply(text, { ...finishInfo, hasToolCalls: ToolManager.hasToolCalls(data) })) {
                 last = step;

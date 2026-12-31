@@ -3523,7 +3523,7 @@ function joinContinued(start, continued) {
     if (continued?.replace) {
         return '';
     }
-    return start && continued?.join ? start.trimEnd() + continued.join : start;
+    return start && typeof continued?.join === 'string' ? start.trimEnd() + continued.join : start;
 }
 
 class StreamingProcessor {
@@ -3861,6 +3861,7 @@ class StreamingProcessor {
         try {
             const sw = new Stopwatch(1000 / power_user.streaming_fps);
             const timestamps = [];
+            const continueStart = this.continueMessage;
             for await (const { text, swipes, logprobs, toolCalls, state, continued } of this.generator()) {
                 const now = Date.now();
                 timestamps.push(now);
@@ -3873,7 +3874,7 @@ class StreamingProcessor {
 
                 this.toolCalls = toolCalls;
                 this.result = text;
-                this.continueMessage = joinContinued(this.continueMessage, continued);
+                this.continueMessage = joinContinued(continueStart, continued);
                 this.swipes = Array.from(swipes ?? []);
                 if (logprobs) {
                     this.messageLogprobs.push(...(Array.isArray(logprobs) ? logprobs : [logprobs]));
