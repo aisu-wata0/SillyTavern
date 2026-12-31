@@ -39,3 +39,24 @@ test('the game server gets the chat of the group or of the character, and nothin
     assert.deepStrictEqual(await ask({ this_chid: 0, selected_group: 'g' }), ['of the group', 'of the group']);
     assert.deepStrictEqual(await ask({}), [undefined, undefined]);
 });
+
+test('the config comes from the settings, or from the copy in the browser, or is the default', () => {
+    const start = (settings, stored = {}) => {
+        const ARA_local = {};
+        const page = load(openai, ['ARA_settingsSetText', 'loadAbsoluteRPGAdventureSettings', 'ARA_configLoad'], {
+            ARA_local, ARA_config_default_txt: 'default', ARA_updateServerURL: text => text,
+            ARA_parse_config_txt: (text) => { if (text === 'broken') throw new Error(text); return { text }; },
+            ARA_configSetUI: () => {}, ARA_configReset: () => {}, saveSettingsDebounced: () => {},
+            ARA_msg_suffix: '', console: { info() {}, error() {} },
+            localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
+        });
+        page.loadAbsoluteRPGAdventureSettings(settings);
+        page.ARA_configLoad();
+        assert.strictEqual(stored['ARA_local.config_text'], ARA_local.config_text);
+        return ARA_local.config.text;
+    };
+    assert.strictEqual(start({ AbsoluteRPGAdventure: 'saved' }, { 'ARA_local.config_text': 'copy' }), 'saved');
+    assert.strictEqual(start({}, { 'ARA_local.config_text': 'copy' }), 'copy');
+    assert.strictEqual(start({}), 'default');
+    assert.strictEqual(start({}, { 'ARA_local.config_text': 'broken' }), 'default');
+});

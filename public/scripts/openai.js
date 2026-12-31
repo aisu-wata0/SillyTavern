@@ -2276,8 +2276,12 @@ function loadAbsoluteRPGAdventureSettings(settings, data) {
         ARA_local.loaded = true;
         console.info(ARA_msg_suffix, "ARA_local.loaded");
     } else {
-        ARA_configReset();
-        ARA_settingsSetText(ARA_config_default_txt);
+        // The copy in this browser, if the settings were lost
+        ARA_configLoad();
+        if (!ARA_local.config_text) {
+            ARA_configReset();
+            ARA_settingsSetText(ARA_config_default_txt);
+        }
     }
 }
 
@@ -2287,7 +2291,7 @@ function ARA_configLoad() {
     if (ARA_local.loaded) {
         return;
     }
-    const config_text = localStorage.getItem('ARA.config_text');
+    const config_text = localStorage.getItem('ARA_local.config_text');
     try {
         ARA_settingsSetText(config_text)
     } catch (error) {
