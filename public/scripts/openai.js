@@ -2460,8 +2460,7 @@ const ARAonLoad = () => {
 
     ARA_get();
 
-    // # config
-    ARA_configLoad();
+    // # config, its text is loaded with the settings of SillyTavern
     /** @type {HTMLElement} */
     let ARA_config_send = document.querySelector('#ARA_config_send');
     ARA_config_send.onclick = ARA_configEditText;

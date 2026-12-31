@@ -51,7 +51,6 @@ test('the config comes from the settings, or from the copy in the browser, or is
             localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
         });
         page.loadAbsoluteRPGAdventureSettings(settings);
-        page.ARA_configLoad();
         assert.strictEqual(stored['ARA_local.config_text'], ARA_local.config_text);
         return ARA_local.config.text;
     };
