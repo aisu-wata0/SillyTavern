@@ -2110,12 +2110,12 @@ async function ARA_summary_display() {
     /** @type {HTMLInputElement} */
     const ARA_summary_text = document.querySelector('#ARA-summary_text');
     ARA_summary_text.value = summary_request.summary.summary;
-    document.querySelector('#ARA-summary-idxEndGlobal_last').innerHTML = `/${idxEndGlobal_last}`;
+    document.querySelector('#ARA-summary-idxEndGlobal_last').textContent = `/${idxEndGlobal_last}`;
     let title = `Summary of ${idxEndGlobal} chats, ${summary_request.summary.tokenCount}/${summary_request.summary.summaryBuffer} tokens`;
     if (ARA_local.generatedSummary_preemptive) {
         title += ' (Preemptive)';
     }
-    document.querySelector('#ARA-summary_title').innerHTML = title;
+    document.querySelector('#ARA-summary_title').textContent = title;
     return summary_request;
 }
 
@@ -2352,7 +2352,7 @@ async function ARA_configEditText() {
         ARA_button_config_error.innerHTML = '; OK';
     } catch (error) {
         console.error(ARA_msg_suffix, error);
-        ARA_button_config_error.innerHTML = `;  The format of your config is wrong: ${error}`;
+        ARA_button_config_error.textContent = `;  The format of your config is wrong: ${error}`;
     }
 }
 
@@ -3058,12 +3058,17 @@ function sheetHtmlBuilds(ARA_sheet_el) {
     \n</style>\n${outerHTML}`;
 }
 
+/** Cards can put anything in the sheet. Colors and layout stay, but not what runs code, changes the rest of the page or sends forms */
+function ARA_sanitizeSheet(html) {
+    return DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form'] });
+}
+
 function ARA_showSheet(data) {
     if (data.game?.sheet?.render?.text) {
         let sheet_text = data.game.sheet.render.text;
         const ARA_sheet_el = document.querySelector('#ARA-sheet');
         try {
-            ARA_sheet_el.innerHTML = formatTextToHtml(sheet_text).outerHTML;
+            ARA_sheet_el.innerHTML = ARA_sanitizeSheet(formatTextToHtml(sheet_text).outerHTML);
             HTMLElementCodeHighlight(ARA_sheet_el);
 
             ARA_local.latest_chat_id_sheet = data.game.chat_id;
@@ -3079,7 +3084,7 @@ function ARA_showSheet(data) {
             }
         } catch (err) {
             console.error(err);
-            ARA_sheet_el.innerHTML = sheet_text;
+            ARA_sheet_el.textContent = sheet_text;
         }
     }
 }
@@ -3309,7 +3314,7 @@ async function ARA_summary_regenerate(mock = false) {
     /** @type {HTMLElement} */
     let ARA_summary_title = document.querySelector('#ARA-summary_title');
 
-    let summary_title_before = ARA_summary_title.innerHTML;
+    let summary_title_before = ARA_summary_title.textContent;
     summary_title_before = summary_title_before.replace(/ \(Error: (.*)\)/g, '');
 
     /** @type {HTMLElement} */
@@ -3328,14 +3333,14 @@ async function ARA_summary_regenerate(mock = false) {
 
             let summary_output = await ARA_generateSummary(signal);
 
-            ARA_summary_title.innerHTML = summary_title_before;
+            ARA_summary_title.textContent = summary_title_before;
             ARA_summary_title_button.onclick = null;
             ARA_summary_title_button.style.display = 'none';
 
             summary_text = summary_output.content;
             data = await ARA_summary_req_update(summary_text, false, mock, signal);
         } catch (error) {
-            ARA_summary_title.innerHTML = summary_title_before + ` (Error: ${error})`;
+            ARA_summary_title.textContent = summary_title_before + ` (Error: ${error})`;
             ARA_summary_title_button.onclick = null;
             ARA_summary_title_button.style.display = 'none';
 
