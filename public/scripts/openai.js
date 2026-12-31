@@ -3117,6 +3117,13 @@ function ARA_showErrorMsg(errorMsg) {
     // textAreaPrepend(errorMsg);
 }
 
+/** Throws if the game server refused the player, with the reason for them. Otherwise the chat would go on without the RPG */
+function ARA_checkRefused(res, data) {
+    if ([401, 403, 429, 503].includes(res.status)) {
+        throw new Error(data.error || `The game server refused the request (${res.status})`);
+    }
+}
+
 function ARA_notLoggedIn() {
     let errorMsg = 'Enabled, but login invalid. Not sending request';
     ARA_showErrorMsg(errorMsg);
@@ -3230,6 +3237,7 @@ async function ARA_summary_req_update(summary_text, edit, mock, signal = null) {
         });
         // Get full response from server
         data = await summaryRes.json();
+        ARA_checkRefused(summaryRes, data);
         console.info(ARA_msg_suffix, 'ARA_summary_req_update() data=', data);
         if (data.game && (data.game.summaryAgain || data.game.error)) {
             // asking for another summary, this one failed somehow
@@ -3312,6 +3320,7 @@ async function ARA_prompt(generate_data, chat_id, signal) {
     };
     const res = await fetchWithTimeout(ARA_local.config.url + '/prompt', post, ARA_local.config.request_timeout_ms, );
     let data = await res.json();
+    ARA_checkRefused(res, data);
     if (data.game && data.game.error) {
         console.trace(ARA_msg_suffix, 'Error:', data.game.error);
         return data;
@@ -3449,6 +3458,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
     try {
         const res = await fetchWithTimeout(ARA_local.config.url + '/getResult', post, ARA_local.config.request_result_timeout_ms);
         const data = await res.json();
+        ARA_checkRefused(res, data);
         ARA_show(data);
         ARA_summary_preemptive(data.game);
         return data;
