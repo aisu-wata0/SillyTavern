@@ -6,6 +6,7 @@
     align-items: center;
 }
 
+#rm_group_chats_block .tag.filterByFolder,
 #rm_group_chats_block .tag.filterByGroups {
     display: none;
 }
@@ -172,7 +173,7 @@
 #rm_group_members .group_member:not(.disabled) .right_menu_button[data-action="disable"] {
     opacity: 0.4;
     filter: brightness(0.5);
-    transition: all 0.2s ease-in-out;
+    transition: all var(--animation-duration-2x) ease-in-out;
 }
 
 /* #rm_group_members .right_menu_button[data-action="speak"]:hover, */
@@ -209,6 +210,14 @@
 
 .group_select:hover {
     background-color: var(--white30a);
+}
+
+.group_select.avatar {
+    padding: 0;
+}
+
+.group_select.missing-avatar.inline_avatar {
+    justify-content: center;
 }
 
 .group_select .avatar {

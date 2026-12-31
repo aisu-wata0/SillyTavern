@@ -1,7 +1,7 @@
-import { CONNECT_API_MAP, getRequestHeaders } from '../../script.js';
+import { CONNECT_API_MAP, createModelIcon, getRequestHeaders, substituteParams } from '../../script.js';
 import { extension_settings, openThirdPartyExtensionMenu } from '../extensions.js';
 import { t } from '../i18n.js';
-import { oai_settings, proxies } from '../openai.js';
+import { oai_settings, proxies, ZAI_ENDPOINT, POLLINATIONS_ENDPOINT } from '../openai.js';
 import { SECRET_KEYS, secret_state } from '../secrets.js';
 import { textgen_types, textgenerationwebui_settings } from '../textgen-settings.js';
 import { getTokenCountAsync } from '../tokenizers.js';
@@ -15,18 +15,12 @@ import { createThumbnail, isValidUrl } from '../utils.js';
  */
 export async function getMultimodalCaption(base64Img, prompt) {
     const useReverseProxy =
-        (['openai', 'anthropic', 'google', 'mistral', 'vertexai', 'xai'].includes(extension_settings.caption.multimodal_api))
+        (['openai', 'anthropic', 'google', 'mistral', 'vertexai', 'xai', 'zai', 'moonshot'].includes(extension_settings.caption.multimodal_api))
         && extension_settings.caption.allow_reverse_proxy
         && oai_settings.reverse_proxy
         && isValidUrl(oai_settings.reverse_proxy);
 
     throwIfInvalidModel(useReverseProxy);
-
-    const noPrefix = ['ollama'].includes(extension_settings.caption.multimodal_api);
-
-    if (noPrefix && base64Img.startsWith('data:image/')) {
-        base64Img = base64Img.split(',')[1];
-    }
 
     // OpenRouter has a payload limit of ~2MB. Google is 4MB, but we love democracy.
     // Ooba requires all images to be JPEGs. Koboldcpp just asked nicely.
@@ -38,10 +32,18 @@ export async function getMultimodalCaption(base64Img, prompt) {
     const isVllm = extension_settings.caption.multimodal_api === 'vllm';
     const base64Bytes = base64Img.length * 0.75;
     const compressionLimit = 2 * 1024 * 1024;
+    const safeMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const mimeType = base64Img?.split(';')?.[0]?.split(':')?.[1] || 'image/jpeg';
+    const isImage = mimeType.startsWith('image/');
     const thumbnailNeeded = ['google', 'openrouter', 'mistral', 'groq', 'vertexai'].includes(extension_settings.caption.multimodal_api);
-    if ((thumbnailNeeded && base64Bytes > compressionLimit) || isOoba || isKoboldCpp) {
-        const maxSide = 1024;
-        base64Img = await createThumbnail(base64Img, maxSide, maxSide, 'image/jpeg');
+    if ((isImage && thumbnailNeeded && base64Bytes > compressionLimit) || isOoba || isKoboldCpp) {
+        const maxSide = 2048;
+        base64Img = await createThumbnail(base64Img, maxSide, maxSide);
+    } else if (isImage && !safeMimeTypes.includes(mimeType)) {
+        base64Img = await createThumbnail(base64Img, null, null);
+    }
+    if (isOllama && base64Img.startsWith('data:image/')) {
+        base64Img = base64Img.split(',')[1];
     }
 
     const proxyUrl = useReverseProxy ? oai_settings.reverse_proxy : '';
@@ -56,9 +58,20 @@ export async function getMultimodalCaption(base64Img, prompt) {
         model: extension_settings.caption.multimodal_model || 'gpt-4-turbo',
     };
 
+    // Add Vertex AI specific parameters if using Vertex AI
+    if (extension_settings.caption.multimodal_api === 'vertexai') {
+        requestBody.vertexai_auth_mode = oai_settings.vertexai_auth_mode;
+        requestBody.vertexai_region = oai_settings.vertexai_region;
+        requestBody.vertexai_express_project_id = oai_settings.vertexai_express_project_id;
+    }
+
     if (isOllama) {
         if (extension_settings.caption.multimodal_model === 'ollama_current') {
             requestBody.model = textgenerationwebui_settings.ollama_model;
+        }
+
+        if (extension_settings.caption.multimodal_model === 'ollama_custom') {
+            requestBody.model = extension_settings.caption.ollama_custom_model;
         }
 
         requestBody.server_url = extension_settings.caption.alt_endpoint_enabled
@@ -95,11 +108,30 @@ export async function getMultimodalCaption(base64Img, prompt) {
     }
 
     if (isCustom) {
+        if (extension_settings.caption.multimodal_model === 'custom_current') {
+            requestBody.model = oai_settings.custom_model || '';
+        }
+
+        if (extension_settings.caption.multimodal_model === 'custom_custom') {
+            requestBody.model = extension_settings.caption.custom_model || '';
+        }
+
         requestBody.server_url = oai_settings.custom_url;
-        requestBody.model = oai_settings.custom_model || 'gpt-4-turbo';
-        requestBody.custom_include_headers = oai_settings.custom_include_headers;
-        requestBody.custom_include_body = oai_settings.custom_include_body;
-        requestBody.custom_exclude_body = oai_settings.custom_exclude_body;
+        requestBody.custom_include_headers = substituteParams(oai_settings.custom_include_headers);
+        requestBody.custom_include_body = substituteParams(oai_settings.custom_include_body);
+        requestBody.custom_exclude_body = substituteParams(oai_settings.custom_exclude_body);
+    }
+
+    if (extension_settings.caption.multimodal_api === 'zai') {
+        requestBody.zai_endpoint = oai_settings.zai_endpoint || ZAI_ENDPOINT.COMMON;
+    }
+
+    if (extension_settings.caption.multimodal_api === 'pollinations') {
+        requestBody.pollinations_endpoint = oai_settings.pollinations_endpoint || POLLINATIONS_ENDPOINT.AUTHENTICATED;
+    }
+
+    if (extension_settings.caption.multimodal_api === 'workers_ai') {
+        requestBody.workers_ai_account_id = oai_settings.workers_ai_account_id;
     }
 
     function getEndpointUrl() {
@@ -152,10 +184,6 @@ function throwIfInvalidModel(useReverseProxy) {
         throw new Error('Anthropic (Claude) API key is not set.');
     }
 
-    if (multimodalApi === 'zerooneai' && !secret_state[SECRET_KEYS.ZEROONEAI]) {
-        throw new Error('01.AI API key is not set.');
-    }
-
     if (multimodalApi === 'groq' && !secret_state[SECRET_KEYS.GROQ]) {
         throw new Error('Groq API key is not set.');
     }
@@ -164,8 +192,24 @@ function throwIfInvalidModel(useReverseProxy) {
         throw new Error('Google AI Studio API key is not set.');
     }
 
-    if (multimodalApi === 'vertexai' && !secret_state[SECRET_KEYS.VERTEXAI] && !useReverseProxy) {
-        throw new Error('Google Vertex AI API key is not set.');
+    if (multimodalApi === 'vertexai' && !useReverseProxy) {
+        // Check based on authentication mode
+        const authMode = oai_settings.vertexai_auth_mode || 'express';
+
+        if (authMode === 'express') {
+            // Express mode requires API key
+            if (!secret_state[SECRET_KEYS.VERTEXAI]) {
+                throw new Error('Google Vertex AI API key is not set for Express mode.');
+            }
+        } else if (authMode === 'full') {
+            // Full mode requires Service Account JSON and region settings
+            if (!secret_state[SECRET_KEYS.VERTEXAI_SERVICE_ACCOUNT]) {
+                throw new Error('Service Account JSON is required for Vertex AI Full mode. Please validate and save your Service Account JSON.');
+            }
+            if (!oai_settings.vertexai_region) {
+                throw new Error('Region is required for Vertex AI Full mode.');
+            }
+        }
     }
 
     if (multimodalApi === 'mistral' && !secret_state[SECRET_KEYS.MISTRALAI] && !useReverseProxy) {
@@ -186,6 +230,10 @@ function throwIfInvalidModel(useReverseProxy) {
 
     if (multimodalApi === 'ollama' && multimodalModel === 'ollama_current' && !textgenerationwebui_settings.ollama_model) {
         throw new Error('Ollama model is not set.');
+    }
+
+    if (multimodalApi === 'ollama' && multimodalModel === 'ollama_custom' && !extension_settings.caption.ollama_custom_model) {
+        throw new Error('Ollama custom model tag is not set.');
     }
 
     if (multimodalApi === 'llamacpp' && !textgenerationwebui_settings.server_urls[textgen_types.LLAMACPP] && !altEndpointEnabled) {
@@ -210,6 +258,42 @@ function throwIfInvalidModel(useReverseProxy) {
 
     if (multimodalApi === 'custom' && !oai_settings.custom_url) {
         throw new Error('Custom API URL is not set.');
+    }
+
+    if (multimodalApi === 'custom' && multimodalModel === 'custom_custom' && !extension_settings.caption.custom_model) {
+        throw new Error('Custom OpenAI-compatible Model ID is not set.');
+    }
+
+    if (multimodalApi === 'aimlapi' && !secret_state[SECRET_KEYS.AIMLAPI]) {
+        throw new Error('AI/ML API key is not set.');
+    }
+
+    if (multimodalApi === 'moonshot' && !secret_state[SECRET_KEYS.MOONSHOT]) {
+        throw new Error('Moonshot AI API key is not set.');
+    }
+
+    if (multimodalApi === 'nanogpt' && !secret_state[SECRET_KEYS.NANOGPT]) {
+        throw new Error('NanoGPT API key is not set.');
+    }
+
+    if (multimodalApi === 'electronhub' && !secret_state[SECRET_KEYS.ELECTRONHUB]) {
+        throw new Error('Electron Hub API key is not set.');
+    }
+
+    if (multimodalApi === 'chutes' && !secret_state[SECRET_KEYS.CHUTES]) {
+        throw new Error('Chutes API key is not set.');
+    }
+
+    if (multimodalApi === 'zai' && !secret_state[SECRET_KEYS.ZAI]) {
+        throw new Error('Z.AI API key is not set.');
+    }
+
+    if (multimodalApi === 'pollinations' && oai_settings.pollinations_endpoint !== POLLINATIONS_ENDPOINT.ANONYMOUS && !secret_state[SECRET_KEYS.POLLINATIONS]) {
+        throw new Error('Pollinations API key is not set.');
+    }
+
+    if (multimodalApi === 'workers_ai' && (!secret_state[SECRET_KEYS.WORKERS_AI] || !oai_settings.workers_ai_account_id)) {
+        throw new Error('Workers AI API key or account ID is not set.');
     }
 }
 
@@ -344,7 +428,7 @@ export class ConnectionManagerRequestService {
             throw new Error('Connection Manager is not available');
         }
 
-        const profile = context.extensionSettings.connectionManager.profiles.find((p) => p.id === profileId);
+        const profile = this.getProfile(profileId);
         const selectedApiMap = this.validateProfile(profile);
 
         try {
@@ -363,9 +447,16 @@ export class ConnectionManagerRequestService {
                         max_tokens: maxTokens,
                         model: profile.model,
                         chat_completion_source: selectedApiMap.source,
+                        secret_id: profile['secret-id'],
                         custom_url: profile['api-url'],
+                        vertexai_region: profile['api-url'],
+                        zai_endpoint: profile['api-url'],
+                        siliconflow_endpoint: profile['api-url'],
+                        minimax_endpoint: profile['api-url'],
+                        pollinations_endpoint: profile['api-url'],
                         reverse_proxy: proxyPreset?.url,
                         proxy_password: proxyPreset?.password,
+                        custom_prompt_post_processing: profile['prompt-post-processing'],
                         ...overridePayload,
                     }, {
                         presetName: includePreset ? profile.preset : undefined,
@@ -383,6 +474,7 @@ export class ConnectionManagerRequestService {
                         model: profile.model,
                         api_type: selectedApiMap.type,
                         api_server: profile['api-url'],
+                        secret_id: profile['secret-id'],
                         ...overridePayload,
                     }, {
                         instructName: includeInstruct ? profile.instruct : undefined,
@@ -400,6 +492,38 @@ export class ConnectionManagerRequestService {
     }
 
     /**
+    * If using text completion, return a formatted prompt string given an array of messages, a given profile ID, and optional instruct settings.
+    * If using chat completion, simply return the given prompt as-is.
+    * @param {ChatCompletionMessage[]} prompt An array of prompt messages.
+    * @param {string} profileId ID of a given connection profile (from which to infer a completion preset).
+    * @param {InstructSettings} instructSettings optional instruct settings
+    */
+    static constructPrompt(prompt, profileId, instructSettings = null) {
+        const context = SillyTavern.getContext();
+        const profile = this.getProfile(profileId);
+        const selectedApiMap = this.validateProfile(profile);
+        const instructName = profile.instruct;
+
+        switch (selectedApiMap.selected) {
+            case 'openai': {
+                if (!selectedApiMap.source) {
+                    throw new Error(`API type ${selectedApiMap.selected} does not support chat completions`);
+                }
+                return prompt;
+            }
+            case 'textgenerationwebui': {
+                if (!selectedApiMap.type) {
+                    throw new Error(`API type ${selectedApiMap.selected} does not support text completions`);
+                }
+                return context.TextCompletionService.constructPrompt(prompt, instructName, instructSettings);
+            }
+            default: {
+                throw new Error(`Unknown API type ${selectedApiMap.selected}`);
+            }
+        }
+    }
+
+    /**
      * Respects allowed types.
      * @returns {import('./connection-manager/index.js').ConnectionProfile[]}
      */
@@ -411,6 +535,41 @@ export class ConnectionManagerRequestService {
 
         const profiles = context.extensionSettings.connectionManager.profiles;
         return profiles.filter((p) => this.isProfileSupported(p));
+    }
+
+    /**
+     * Return profile data given the profile ID
+     * @param {string} profileId
+     * @returns {import('./connection-manager/index.js').ConnectionProfile?} [profile]
+     * @throws {Error}
+     */
+    static getProfile(profileId) {
+        const profile = SillyTavern.getContext().extensionSettings.connectionManager.profiles.find((p) => p.id === profileId);
+        if (!profile) throw new Error(`Profile not found (ID: ${profileId})`);
+        return profile;
+    }
+
+    /**
+     * Creates a model icon Image element for the given profile (or the currently selected profile).
+     * Returns null if the profile is not found, has no API, or Connection Manager is unavailable.
+     * @param {string} [profileId] - Profile ID. If omitted, uses the currently selected profile.
+     * @returns {HTMLImageElement | null}
+     */
+    static getProfileIcon(profileId) {
+        if ((SillyTavern.getContext()).extensionSettings.disabledExtensions.includes('connection-manager')) {
+            return null;
+        }
+
+        const id = profileId ?? (SillyTavern.getContext()).extensionSettings.connectionManager.selectedProfile;
+        if (!id) return null;
+
+        try {
+            const profile = this.getProfile(id);
+            if (!profile?.api) return null;
+            return createModelIcon(profile.api, profile.model);
+        } catch {
+            return null;
+        }
     }
 
     /**
@@ -440,7 +599,7 @@ export class ConnectionManagerRequestService {
 
     /**
      * @param {import('./connection-manager/index.js').ConnectionProfile?} [profile]
-     * @return {import('../../script.js').ConnectAPIMap}
+     * @return {import('../slash-commands.js').ConnectAPIMap}
      * @throws {Error}
      */
     static validateProfile(profile) {

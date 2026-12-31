@@ -67,6 +67,10 @@
     display: none;
 }
 
+.tag.tag-absent {
+    text-decoration: line-through;
+}
+
 .tag.actionable {
     border-radius: 50%;
     aspect-ratio: 1 / 1;
@@ -157,7 +161,9 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-start;
-    margin: 5px;
+    margin-top: 5px;
+    max-height: 40dvh;
+    overflow-y: auto;
 }
 
 .rm_tag_filter .tag {
@@ -167,7 +173,7 @@
 }
 
 .rm_tag_filter .tag.actionable {
-    transition: opacity 200ms;
+    transition: opacity var(--animation-duration-2x);
 }
 
 .rm_tag_filter .tag:hover {
