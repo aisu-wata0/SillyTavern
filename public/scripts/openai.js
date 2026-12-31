@@ -3246,7 +3246,7 @@ async function ARA_summary_req_update(summary_text, edit, mock, signal = null) {
         }
     } catch (error) {
         console.error(error);
-        const errorMsg = 'while sending summary back';
+        const errorMsg = `while sending summary back: ${error.message}`;
         throw new Error(errorMsg);
     }
     return data;
@@ -3323,6 +3323,8 @@ async function ARA_prompt(generate_data, chat_id, signal) {
     ARA_checkRefused(res, data);
     if (data.game && data.game.error) {
         console.trace(ARA_msg_suffix, 'Error:', data.game.error);
+        // The other lines are where in the code it happened
+        ARA_showErrorMsg(String(data.game.error).split('\n')[0]);
         return data;
     }
     if (data.game) {
@@ -3459,6 +3461,10 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
         const res = await fetchWithTimeout(ARA_local.config.url + '/getResult', post, ARA_local.config.request_result_timeout_ms);
         const data = await res.json();
         ARA_checkRefused(res, data);
+        if (data.game?.error) {
+            ARA_showErrorMsg(String(data.game.error).split('\n')[0]);
+            return {};
+        }
         ARA_show(data);
         ARA_summary_preemptive(data.game);
         return data;
