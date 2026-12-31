@@ -97,7 +97,7 @@ for (const stream of [true, false]) {
     const name = stream ? 'streaming on' : 'streaming off';
 
     test(`${name}: the reply is corrected once, and the next summary prepared`, async () => {
-        for (const type of ['normal', 'regenerate', undefined]) {
+        for (const type of ['normal', 'regenerate', 'swipe', undefined]) {
             const { text, results, summaries, errors } = await run({ stream, type });
             assert.strictEqual(text, CORRECTED);
             assert.strictEqual(results.length, 1);
@@ -108,8 +108,8 @@ for (const stream of [true, false]) {
         }
     });
 
-    test(`${name}: not for swipes, nor what isn't a new reply`, async () => {
-        for (const type of ['swipe', 'continue', 'impersonate', 'quiet']) {
+    test(`${name}: not for what isn't a new reply`, async () => {
+        for (const type of ['continue', 'impersonate', 'quiet']) {
             const { text, results } = await run({ stream, type });
             assert.strictEqual(text, REPLY);
             assert.strictEqual(results.length, 0, type);

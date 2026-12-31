@@ -3577,10 +3577,11 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
 }
 
 /** These aren't a new reply of the story: background requests, the player's own message, and only a part of a reply */
-const ARA_NOT_A_NEW_REPLY = ['quiet', 'impersonate', 'continue', 'swipe'];
+const ARA_NOT_A_NEW_REPLY = ['quiet', 'impersonate', 'continue'];
 
 /**
  * After a reply without a review step, `ARA_getResult` corrects it and prepares the next summary.
+ * It's still part of the generation, so the player can't flip to another swipe before the text is in the right one.
  * Returns the reply to show, which is the same one if there's nothing to correct or the game server fails.
  * @param {string} text The finished reply
  * @param {object} info
