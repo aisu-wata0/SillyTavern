@@ -1730,6 +1730,9 @@ function ARA_updateConfigText(config_text) {
     return ARA_CONFIG_LOST_BACKSLASHES.reduce((text, broken) => text.replaceAll(broken, () => broken.replaceAll('\\', '\\\\')), text);
 }
 
+/** What the game server can leave out of its answers, see `ARA_getSummaryBody` */
+const ARA_OMIT = ['summaryBodies'];
+
 /** Headers of every request to the game server */
 const ARA_headers = {
     'Content-Type': 'application/json',
@@ -2386,10 +2389,6 @@ function ARA_summaryRegenerateCheck() {
     let summary_request = summaryUpdateCheck();
     if (!summary_request) {
         return summary_request;
-    }
-    if (!summary_request.summary.body) {
-        console.warn(ARA_msg_suffix, 'tried to regenerate summary, but no request body');
-        return false;
     }
     return summary_request;
 }
@@ -3156,6 +3155,37 @@ function ARA_notLoggedIn() {
     throw new Error(errorMsg);
 }
 
+/**
+ * What the AI has to be asked to write this summary. The server only sends it with a new `summary_request`,
+ * for the ones that are already saved it has to be asked for.
+ */
+async function ARA_getSummaryBody(summary_request, signal) {
+    const { summary, chat_id } = summary_request;
+    if (summary.body) {
+        return summary.body;
+    }
+    const res = await fetch(ARA_local.config.url + '/summaryBody', {
+        method: 'POST',
+        headers: ARA_headers,
+        body: JSON.stringify({
+            summary: { idxEndGlobal: summary.idxEndGlobal, messagesHash: summary.messagesHash },
+            ARA: {
+                ...ARA,
+                config: ARA_requestConfig(),
+                chat_id,
+            },
+        }),
+        signal,
+    });
+    const data = await res.json();
+    if (!res.ok || !data.body) {
+        const errorMsg = data.error || `The game server doesn't have the prompt of the summary (${res.status})`;
+        ARA_showErrorMsg(errorMsg);
+        throw new Error(errorMsg);
+    }
+    return data.body;
+}
+
 async function ARA_generateSummary(signal) {
     const summary_request = ARA_summary_request();
     if (!summary_request) {
@@ -3168,7 +3198,7 @@ async function ARA_generateSummary(signal) {
         toastr.info(ARA_msg_suffix + `Generating a new summary: ${summary_request.summary.idxEndGlobal}`);
     }
 
-    const generate_data = ARA_restorePrivateFields(summary_request.summary.body, summary_request.chat_id);
+    const generate_data = ARA_restorePrivateFields(await ARA_getSummaryBody(summary_request, signal), summary_request.chat_id);
     const generate_url = '/api/backends/chat-completions/generate';
     const response = await fetch(generate_url, {
         method: 'POST',
@@ -3291,6 +3321,7 @@ async function ARA_summary_req_update(summary_text, edit, mock, signal = null) {
             headers: ARA_headers,
             body: JSON.stringify({
                 ...summary_request,
+                omit: ARA_OMIT,
                 summary_text,
                 summary_edit: edit,
                 summary_mock: mock,
@@ -3385,6 +3416,7 @@ async function ARA_prompt(generate_data, chat_id, signal) {
 
     const body = {
         generate_data: ARA_removePrivateFields(generate_data, chat_id),
+        omit: ARA_OMIT,
         ARA: {
             ...ARA,
             config: ARA_requestConfig(),
@@ -3584,6 +3616,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
     }
     const body = {
         ...options,
+        omit: ARA_OMIT,
         lastReply,
         generate_data_prev: ARA_removePrivateFields(generate_data_prev, chat_id),
         ARA: {

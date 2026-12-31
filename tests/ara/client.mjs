@@ -122,3 +122,27 @@ test('a summary in parts continues with the next part, each with all of the atte
     assert.ok((await ARA_summaryIfRequested({ summary_request: 'first' })).generate_data);
     assert.deepStrictEqual(added, ['first', 'after 1', 'after 2', 'after 3']);
 });
+
+test('the prompt of a saved summary is asked for only when it is written again', async () => {
+    const asked = [];
+    const shown = [];
+    let answer = { ok: true, status: 200, json: async () => ({ body: { messages: ['saved'] } }) };
+    const { ARA_getSummaryBody } = load(openai, ['ARA_getSummaryBody'], {
+        ARA_local: { config: { url: 'http://game' } }, ARA: { id: '1' }, ARA_headers: {}, ARA_requestConfig: () => ({}),
+        ARA_showErrorMsg: error => shown.push(error),
+        fetch: async (url, { body }) => { asked.push([url, JSON.parse(body)]); return answer; },
+    });
+    assert.deepStrictEqual(await ARA_getSummaryBody({ chat_id: 'chat', summary: { body: { messages: ['new'] } } }), { messages: ['new'] });
+    assert.strictEqual(asked.length, 0);
+    assert.deepStrictEqual(await ARA_getSummaryBody({ chat_id: 'chat', summary: { idxEndGlobal: 4, messagesHash: 'a', summary: 'long' } }), { messages: ['saved'] });
+    assert.deepStrictEqual(asked, [['http://game/summaryBody', { summary: { idxEndGlobal: 4, messagesHash: 'a' }, ARA: { id: '1', config: {}, chat_id: 'chat' } }]]);
+    answer = { ok: false, status: 404, json: async () => ({ error: 'not saved' }) };
+    await assert.rejects(ARA_getSummaryBody({ chat_id: 'chat', summary: { idxEndGlobal: 4 } }), /not saved/);
+    assert.deepStrictEqual(shown, ['not saved']);
+});
+
+test('every request to the game server says what it does not need', () => {
+    for (const name of ['ARA_prompt', 'ARA_getResult', 'ARA_summary_req_update']) {
+        assert.ok(takeFunction(openai, name).includes('omit: ARA_OMIT'), name);
+    }
+});

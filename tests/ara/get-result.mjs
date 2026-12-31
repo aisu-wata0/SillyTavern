@@ -108,7 +108,7 @@ async function run({
     const env = {
         oai_settings: { continue_postfix: ' ' }, power_user: { absoluteRPGAdventure: enabled }, main_api: 'openai', fetch, chat: [{ mes: shown }],
         console: { log() { }, info() { }, warn() { }, error() { }, debug() { } },
-        ARA: { id: '42' }, ARA_headers: {}, ARA_msg_suffix: '',
+        ARA: { id: '42' }, ARA_headers: {}, ARA_OMIT: ['summaryBodies'], ARA_msg_suffix: '',
         ARA_local: { config: { url: 'http://game', request_result_timeout_ms: 1000, review: { attempts, ...settings } } },
         getChatCompletionModel: () => 'model', event_types: {}, eventSource: { emit: async () => { } }, getRequestHeaders: () => ({}),
         createGenerationParameters: async (_settings, _model, _type, messages) => ({ generate_data: { messages, stream }, stream, canMultiSwipe: false }),
