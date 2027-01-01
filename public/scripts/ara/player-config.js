@@ -68,9 +68,9 @@ export function settingOpen(path) {
 }
 /** What the settings of SillyTavern save */
 export const configGetSaved = () => textSaved;
-/** Only what is different from the defaults. The server doesn't use what is only shown here, and another config makes it build the sheet again */
+/** Only what is different from the defaults. The server doesn't use what is only shown here or the votes, and another config makes it build the sheet again */
 export function configGetForServer() {
-    const { ui, ...overrides } = store.usedOverrides;
+    const { ui, voting, ...overrides } = store.usedOverrides;
     return overrides;
 }
 

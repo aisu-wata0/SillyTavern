@@ -1,122 +1,240 @@
 /**
- * Lets the chat of a stream vote for the choices, with a vote counter that runs in the computer of the player (`voting` of the settings).
- * It gets the choices of each reply, and when the time to vote ends the winner is sent as the message of the player.
+ * Lets the chat of a stream vote for the choices of each reply. AisuBot counts the votes, in the computer of the player (`voting` of the settings),
+ * and its Aisu Studio has the rules. It doesn't need the RPG to be on, only a message with choices.
+ * - The bot sends its state each time that it changes: the rules, and the vote (`Round`) with its `Phase`: voting, reveal, ready, taken, mine or cancelled.
+ * - This page sends the choices of the last reply, and says when they aren't the last ones anymore.
+ * - When the winner is "ready" the page takes it, so only one page sends it, and sends it as the message of the player.
  */
+import { chat, getCurrentChatId } from '../../script.js';
 import { eventSource, event_types } from '../events.js';
-import { choicesAreBusy, choicesGetLast, choiceSend } from './choices.js';
-import { logDebug, logWarn } from './log.js';
-import { configGet } from './player-config.js';
+import { choicesAreBusy, choicesGetLast, choicesShowVotes, choiceSend } from './choices.js';
+import { settingGetHash } from './config-store.js';
+import { errorGetText, logDebug, logWarn } from './log.js';
+import { noticeShow } from './notices.js';
+import { configGet, configSet } from './player-config.js';
 
-const CONSUMER = 'SillyTavern';
-const TOPIC = 'choose';
-const PERIOD_MS = 10000;
-/** When it's off, or nothing answers */
-const PERIOD_OFF_MS = 100000;
+const PERIOD_MS = 1000;
+const RETRY_MIN_MS = 5000;
+const RETRY_MAX_MS = 60000;
+const REQUEST_MS = 10000;
+/** In the storage of the browser: what both sides had the last time, to know which one changed */
+const KEY_NO_VOTES = 'ARA_local.voting_no_votes';
+const PATH_NO_VOTES = ['voting', 'noVotes'];
+const NO_VOTES = ['random', 'wait', 'mine'];
 
-/** The last choices that were announced, as text */
-let announced = '[]';
-/** The last vote that the counter sent. It can forget it while a reply is written */
-let topic = null;
-/** End of the last vote that was used. The counter can keep sending an old one */
-let expirationUsed = null;
-/** The same problem is only written once */
+/** The connection with the bot: `{ url, events }` */
+let connection = null;
+/** What the bot sent last, null without a connection */
+let state = null;
+/** The reply that this page asked to vote about */
+let keyAsked = null;
+/** ID of the last vote that the player was told about */
+let idTold = null;
+/** ID of the last "!scroll" that was done */
+let scrollDone = null;
+let retryMs = RETRY_MIN_MS;
+let retryAt = 0;
+/** The same problem is only told once */
 let hasProblem = false;
+let isUpdating = false;
+let isAgain = false;
 
-const isOn = () => Boolean(configGet().voting?.enabled && configGet().voting.url);
+const urlGet = () => configGet().voting?.enabled ? String(configGet().voting.url ?? '').trim().replace(/\/+$/, '') : '';
 
 async function voteRequest(path, body) {
-    const response = await fetch(configGet().voting.url + path, {
+    const response = await fetch(`${connection.url}/story/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(PERIOD_MS),
+        signal: AbortSignal.timeout(REQUEST_MS),
     });
     if (!response.ok) {
-        throw new Error(`The vote counter answered ${response.status}`);
-    }
-    return response;
-}
-
-/**
- * The text of the choice with the most votes. One of them by chance when it's a tie, also if nobody voted.
- * @param {{ Choices: Record<string, string>, Votes?: Record<string, number> }} topic
- */
-export function voteGetWinner({ Choices, Votes }, random = Math.random) {
-    const counts = Object.keys(Choices).map(idx => ({ idx, count: Object.values(Votes ?? {}).filter(vote => String(vote) === idx).length }));
-    const most = Math.max(...counts.map(({ count }) => count));
-    const winners = counts.filter(({ count }) => count === most);
-    return Choices[winners[Math.floor(random() * winners.length)]?.idx];
-}
-
-/** Sends the winner, if the time to vote ended */
-function voteCheckEnd() {
-    if (!topic?.Choices || topic.Expiration === expirationUsed || !(Date.now() > new Date(topic.Expiration).getTime())) {
-        return;
-    }
-    expirationUsed = topic.Expiration;
-    const winner = voteGetWinner(topic);
-    if (winner) {
-        logDebug('The vote ended', winner);
-        choiceSend(winner);
+        throw Object.assign(new Error(`The vote counter answered ${response.status}: ${(await response.text()).trim()}`), { status: response.status });
     }
 }
 
-/** "!scroll name" of the stream shows that part of the sheet */
-function commandsRun(commands) {
-    for (const { Name, Content } of commands ?? []) {
-        if (Name === '!scroll') {
-            document.getElementById(`sheet-${Content}`)?.scrollIntoView(true);
-        }
+/** The same reply has the same name after the page is loaded again. Another swipe is another reply */
+const keyGet = (choices) => choices.length < 2 ? null : settingGetHash([getCurrentChatId() ?? '', chat.length, choices]);
+
+// # Connection
+
+function problemTell(error) {
+    if (!hasProblem) {
+        hasProblem = true;
+        logWarn('The vote counter doesn\'t answer', error);
+        noticeShow('warning', 'Voting isn\'t connected. Is AisuBot running?', { isHidden: true });
     }
 }
 
-/** Tells the counter the choices of the last reply, if they're new */
-async function choicesAnnounce() {
-    const choices = choicesGetLast();
-    const text = JSON.stringify(choices);
-    if (!isOn() || choices.length === 0 || text === announced) {
-        return;
-    }
-    announced = text;
+function disconnect() {
+    connection?.events.close();
+    connection = null;
+    state = null;
+    choicesShowVotes(null);
+}
+
+function connect(url) {
+    let events;
     try {
-        await voteRequest('/topic-create', { Name: TOPIC, State: { ChoicesIdxs: Object.fromEntries(choices.map((choice, i) => [choice, i])) } });
+        events = new EventSource(`${url}/story/events`);
     } catch (error) {
-        logWarn('The choices couldn\'t be sent to the vote counter', error);
+        retryAt = Date.now() + RETRY_MAX_MS;
+        problemTell(error);
+        return;
     }
-}
-
-async function votingUpdate() {
-    const state = await (await voteRequest('/voteTracker', { Name: CONSUMER })).json();
-    topic = state.Topics?.[TOPIC] ?? topic;
-    const isActive = !choicesAreBusy();
-    if (isActive) {
-        voteCheckEnd();
-    }
-    commandsRun(state.CommandsPerConsumer?.[CONSUMER] ?? state.Commands);
-    // Nobody can vote while the reply is written
-    await voteRequest('/state-update', { Active: isActive });
-}
-
-async function votingLoop() {
-    let period = PERIOD_OFF_MS;
-    if (isOn()) {
-        try {
-            await votingUpdate();
-            hasProblem = false;
-            period = PERIOD_MS;
-        } catch (error) {
-            if (!hasProblem) {
-                logWarn('The vote counter doesn\'t answer', error);
-            }
-            hasProblem = true;
+    connection = { url, events };
+    events.onmessage = ({ data }) => {
+        if (connection?.events !== events) {
+            return;
         }
+        state = JSON.parse(data);
+        hasProblem = false;
+        retryMs = RETRY_MIN_MS;
+        scrollRun();
+        update();
+    };
+    events.onerror = () => {
+        // The browser would try again every few seconds, also for hours
+        if (connection?.events === events) {
+            disconnect();
+            problemTell(`${url} can't be reached`);
+            retryAt = Date.now() + retryMs;
+            retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+        }
+    };
+}
+
+/** Follows the settings: connects, or stops when voting was turned off */
+async function check() {
+    const url = urlGet();
+    if (connection && connection.url !== url) {
+        if (keyAsked) {
+            voteRequest('close', { Key: keyAsked }).catch(error => logDebug('The vote wasn\'t closed', error));
+        }
+        keyAsked = null;
+        retryAt = 0;
+        disconnect();
     }
-    setTimeout(votingLoop, period);
+    if (!connection && url && Date.now() >= retryAt) {
+        connect(url);
+    }
+    await update();
+}
+
+// # State
+
+/** "!scroll name" in the chat of the stream shows that part of the sheet */
+function scrollRun() {
+    const { ID = 0, To = '' } = state.Scroll ?? {};
+    // The first one that it gets can be old
+    if (scrollDone !== null && ID && ID !== scrollDone) {
+        document.getElementById(`sheet-${To}`)?.scrollIntoView(true);
+    }
+    scrollDone = ID;
+}
+
+/** What happens when nobody votes is a setting here and in Aisu Studio. The side that changed it wins, or Studio if both did */
+async function noVotesSync() {
+    const own = configGet().voting.noVotes;
+    const theirs = state.Rules.NoVotes;
+    const last = localStorage.getItem(KEY_NO_VOTES) ?? NO_VOTES[0];
+    if (own !== theirs) {
+        if (own !== last && theirs === last && NO_VOTES.includes(own)) {
+            await voteRequest('settings', { NoVotes: own });
+            if (state) {
+                state.Rules.NoVotes = own;
+            }
+            localStorage.setItem(KEY_NO_VOTES, own);
+            return;
+        }
+        configSet(PATH_NO_VOTES, theirs, 'When nobody votes');
+    }
+    if (last !== theirs) {
+        localStorage.setItem(KEY_NO_VOTES, theirs);
+    }
+}
+
+async function winnerSend({ Key, ID, Winner, Reason, Counts }, choices) {
+    try {
+        await voteRequest('take', { Key, ID });
+    } catch (error) {
+        if (error.status === 409) {
+            logDebug('Another page sent the winner', error);
+            return;
+        }
+        throw error;
+    }
+    const total = Counts.reduce((sum, count) => sum + count, 0);
+    const why = {
+        nobody: 'Nobody voted, so it was chosen by chance',
+        tie: `A tie with ${Counts[Winner]} of ${total} votes, so it was chosen by chance`,
+        streamer: 'Chosen in Aisu Studio',
+    }[Reason] ?? `${Counts[Winner]} of ${total} votes`;
+    noticeShow('info', `${choices[Winner]} (${why})`, { key: 'voting' });
+    // Not awaited: it ends when the whole reply was written
+    choiceSend(choices[Winner]);
+}
+
+async function updateOnce() {
+    await noVotesSync();
+    if (!state) {
+        return;
+    }
+    const choices = choicesAreBusy() ? [] : choicesGetLast();
+    const key = keyGet(choices);
+    const round = state.Round;
+    const isShown = Boolean(key && round?.Key === key);
+    choicesShowVotes(isShown && ['voting', 'reveal'].includes(round.Phase) ? round.Counts : null);
+    if (isShown) {
+        keyAsked = key;
+        if (round.Phase === 'ready') {
+            await winnerSend(round, choices);
+        } else if (round.Phase === 'mine' && idTold !== round.ID) {
+            idTold = round.ID;
+            noticeShow('info', 'Nobody voted, so the choice is yours', { key: 'voting' });
+        }
+        return;
+    }
+    if (keyAsked && keyAsked !== key) {
+        // The player chose, or another chat is open
+        const Key = keyAsked;
+        keyAsked = null;
+        await voteRequest('close', { Key });
+    }
+    // With the vote of another page there, this one doesn't take it back
+    if (key && state?.Open && !(key === keyAsked && state.Round)) {
+        keyAsked = key;
+        await voteRequest('round', { Key: key, Choices: choices });
+    }
+}
+
+/** One at a time. What changes in the meantime is seen after it */
+async function update() {
+    if (isUpdating) {
+        isAgain = true;
+        return;
+    }
+    isUpdating = true;
+    try {
+        do {
+            isAgain = false;
+            if (state && Date.now() >= retryAt) {
+                await updateOnce();
+            }
+        } while (isAgain);
+    } catch (error) {
+        retryAt = Date.now() + RETRY_MIN_MS;
+        logWarn(`A vote failed: ${errorGetText(error)}`);
+    } finally {
+        isUpdating = false;
+    }
 }
 
 export function votingInit() {
-    for (const event of [event_types.CHARACTER_MESSAGE_RENDERED, event_types.MESSAGE_SWIPED, event_types.MESSAGE_UPDATED, event_types.CHAT_CHANGED]) {
-        eventSource.on(event, () => setTimeout(choicesAnnounce));
+    // The browser slows the timer down when the page is hidden, but not these
+    for (const event of [event_types.CHARACTER_MESSAGE_RENDERED, event_types.MESSAGE_SWIPED, event_types.MESSAGE_UPDATED, event_types.MESSAGE_SENT,
+        event_types.MESSAGE_DELETED, event_types.GENERATION_ENDED, event_types.CHAT_CHANGED]) {
+        eventSource.on(event, () => { setTimeout(update); });
     }
-    setTimeout(votingLoop, PERIOD_MS);
+    setInterval(check, PERIOD_MS);
 }

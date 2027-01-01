@@ -830,6 +830,13 @@ textarea.ara-json {
     opacity: 0.6;
 }
 
+/* Votes of each choice, see `voting.js` */
+.custom-RPG-choice-option[data-ara-votes]::after {
+    content: " ♥ " attr(data-ara-votes);
+    font-weight: 700;
+    opacity: 0.8;
+}
+
 /* A finger needs more space than a mouse */
 @media (pointer: coarse) {
     #ara-panel .ara-button,

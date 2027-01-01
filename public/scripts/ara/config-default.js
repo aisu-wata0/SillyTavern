@@ -447,8 +447,11 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
     },
 
     voting: {
-      url: "http://localhost:7861",
+      /** Of AisuBot, its `ServerPort` */
+      url: "http://127.0.0.1:12355",
       enabled: false,
+      /** When nobody votes: 'random' picks one, 'wait' for the first vote, or 'mine', the player chooses. Aisu Studio can change it too */
+      noVotes: 'random',
     },
 
     request_timeout_ms: 60000,

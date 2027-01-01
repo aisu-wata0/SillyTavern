@@ -40,4 +40,5 @@ export default {
     'summary.preemptive': ['3t07'],
     'tokenCountErrorMargin': ['yhvelb'],
     'url': ['vtjh4x'],
+    'voting.url': ['fbs5q0'],
 };

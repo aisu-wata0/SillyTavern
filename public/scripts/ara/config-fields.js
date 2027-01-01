@@ -86,8 +86,9 @@ export const SECTIONS = [
     },
     {
         title: 'Voting', icon: 'fa-check-to-slot', fields: {
-            'voting.enabled': { label: 'Let others vote on the choices' },
-            'voting.url': { label: 'Address of the vote server', type: 'url' },
+            'voting.enabled': { label: 'Let others vote on the choices', help: 'The chat of your stream votes with AisuBot, and the winner is sent as your message. It also works with the RPG off. The time and the other rules are in the Story vote tab of Aisu Studio.' },
+            'voting.noVotes': { label: 'When nobody votes', type: 'select', options: { random: 'Pick one by chance', wait: 'Wait for a vote', mine: 'Leave it to me' }, help: 'Aisu Studio has it too, and a change in one is seen in the other.' },
+            'voting.url': { label: 'Address of AisuBot', type: 'url', help: 'Only change it if its server port is another one.' },
         },
     },
     {

@@ -70,10 +70,24 @@ function onKey(event) {
     }
 }
 
-/** Texts of the choices of the last message, if it has one group of them */
-export function choicesGetLast() {
+function optionsGetLast() {
     const groups = document.querySelectorAll(`#chat .last_mes ${CHOICES}`);
-    return groups.length === 1 ? [...groups[0].querySelectorAll(OPTION)].map(({ textContent }) => textContent) : [];
+    return groups.length === 1 ? [...groups[0].querySelectorAll(OPTION)] : [];
+}
+
+/** Texts of the choices of the last message, if it has one group of them */
+export const choicesGetLast = () => optionsGetLast().map(({ textContent }) => textContent);
+
+/** The votes of each choice beside it, or none with null. They aren't text, so the choice that is sent doesn't have them */
+export function choicesShowVotes(counts) {
+    optionsGetLast().forEach((option, i) => {
+        const votes = counts?.[i];
+        if (votes === undefined) {
+            delete option.dataset.araVotes;
+        } else {
+            option.dataset.araVotes = votes;
+        }
+    });
 }
 
 export function choicesInit() {
