@@ -179,6 +179,8 @@ export const power_user = {
     gestures: true,
     auto_swipe: false,
     auto_swipe_minimum_length: 0,
+    /** Empty replies are swiped too. With a broken API, it goes on until the player stops it */
+    auto_swipe_on_empty_response: false,
     /** Replies this long are accepted even with blacklisted words, 0 to always check them */
     auto_swipe_acceptable_length: 1000,
     auto_swipe_blacklist: [],
@@ -1663,6 +1665,7 @@ export async function loadPowerUserSettings(settings, data) {
     $('#gestures-checkbox').prop('checked', power_user.gestures);
     $('#auto_swipe').prop('checked', power_user.auto_swipe);
     $('#auto_swipe_minimum_length').val(power_user.auto_swipe_minimum_length);
+    $('#auto_swipe_on_empty_response').prop('checked', power_user.auto_swipe_on_empty_response);
     $('#auto_swipe_acceptable_length').val(power_user.auto_swipe_acceptable_length);
     $('#auto_swipe_blacklist').val(power_user.auto_swipe_blacklist.join(', '));
     $('#auto_swipe_blacklist_threshold').val(power_user.auto_swipe_blacklist_threshold);
@@ -3045,8 +3048,7 @@ export function generatedTextFiltered(text) {
      * @param {string[]} blacklist The list of blacklisted words
      * @param {number} threshold The number of blacklisted words that need to be present to trigger the check
      * @returns {boolean} Whether the text contains blacklisted words
-    */
-    console.log("generatedTextFiltered()", { text, });
+     */
     function containsBlacklistedWords(text, blacklist, threshold) {
         const regex = new RegExp(`\\b(${blacklist.join('|')})\\b`, 'gi');
         const matches = text.match(regex) || [];
@@ -3611,6 +3613,11 @@ jQuery(() => {
             power_user.auto_swipe_minimum_length = number;
             saveSettingsDebounced();
         }
+    });
+
+    $('#auto_swipe_on_empty_response').on('input', function () {
+        power_user.auto_swipe_on_empty_response = !!$(this).prop('checked');
+        saveSettingsDebounced();
     });
 
     $('#auto_swipe_acceptable_length').on('input', function () {
