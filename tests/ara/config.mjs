@@ -50,7 +50,7 @@ test('undo and redo of a change, of the undo icon and of a reset of everything',
     assert.deepStrictEqual(store.overrides, {});
     assert.ok(store.undo());
     assert.strictEqual(store.config.summary.turns, 5);
-    assert.deepStrictEqual(changes.at(-1), { type: 'undo', label: 'Turns', path });
+    assert.deepStrictEqual(changes.at(-1), { type: 'undo', label: 'Turns', path, isChat: false });
     assert.ok(store.redo());
     assert.strictEqual(store.config.summary.turns, 2);
     store.undo();
@@ -103,6 +103,131 @@ test('nothing changes the defaults, and random changes are undone one by one', (
         assert.deepStrictEqual(store.overrides, state);
     }
     assert.strictEqual(JSON.stringify(defaults), before);
+});
+
+const openChat = (store, chat = null, key = 'mary.png') => store.setContext({ card: { key, name: key }, chat, hasChat: true });
+
+test('the layers: defaults, Default profile, profile, card and chat', () => {
+    const { store, changes } = create();
+    const turns = ['summary', 'turns'];
+    store.set(turns, 3, 'Turns');
+    store.addProfile('Long story');
+    assert.deepStrictEqual([store.overrides, store.shown.summary.turns, store.getSource(turns)], [{}, 3, 'the Default profile']);
+    store.set(turns, 4, 'Turns');
+    openChat(store);
+    store.setScope('card');
+    assert.strictEqual(store.getSource(turns), 'the profile "Long story"');
+    store.set(turns, 5, 'Turns');
+    assert.strictEqual(changes.at(-1).isChat, false);
+    store.setScope('chat');
+    assert.deepStrictEqual([store.shown.summary.turns, store.getSource(turns)], [5, 'this card']);
+    store.set(turns, 6, 'Turns');
+    assert.strictEqual(changes.at(-1).isChat, true);
+    assert.strictEqual(store.config.summary.turns, 6);
+    store.setScope('all');
+    assert.deepStrictEqual([store.shown.summary.turns, store.getHidingLayer(turns), store.getHidingLayer(['words'])], [4, 'this chat', null]);
+    // Another card, without anything of its own
+    openChat(store, null, 'shiho.png');
+    assert.strictEqual(store.config.summary.turns, 4);
+    openChat(store);
+    assert.strictEqual(store.config.summary.turns, 5);
+    store.setContext({});
+    assert.deepStrictEqual([store.config.summary.turns, store.canUse('card'), store.canUse('chat')], [4, false, false]);
+});
+
+test('a layer can go back to the original value, over another that changed it', () => {
+    const { store } = create();
+    store.set(['url'], 'b', 'Address');
+    store.set(['summary', 'enabled'], true, 'Enabled');
+    openChat(store);
+    store.setScope('chat');
+    assert.ok(store.set(['summary', 'enabled'], false, 'Enabled'));
+    assert.deepStrictEqual([store.overrides, store.config.summary.enabled], [{ summary: { enabled: false } }, false]);
+    const other = create().store;
+    other.load(JSON.parse(JSON.stringify(store.saved)));
+    openChat(other, JSON.parse(JSON.stringify(store.chat)));
+    assert.deepStrictEqual(other.config, store.config);
+});
+
+test('a card and a chat can choose a profile, and a deleted one is skipped', () => {
+    const { store } = create();
+    store.addProfile('A');
+    store.set(['words'], ['a'], 'Words');
+    store.addProfile('B', true);
+    assert.deepStrictEqual(store.overrides, { words: ['a'] });
+    store.set(['words'], ['b'], 'Words');
+    const [a, b] = store.profiles.map(({ id }) => id);
+    store.setProfile('');
+    openChat(store);
+    store.setScope('card');
+    assert.strictEqual(store.profile, undefined);
+    store.setProfile(a);
+    assert.deepStrictEqual(store.config.words, ['a']);
+    store.setScope('chat');
+    store.setProfile(b);
+    assert.deepStrictEqual(store.config.words, ['b']);
+    store.setProfile('');
+    assert.deepStrictEqual(store.config.words, small.words);
+    store.setProfile(b);
+    store.renameProfile(b, 'B2');
+    assert.strictEqual(store.getSource(['words']), 'the profile "B2"');
+    store.deleteProfile(b);
+    assert.deepStrictEqual([store.profile, store.config.words], [undefined, ['a']]);
+    store.undo();
+    assert.deepStrictEqual([store.profile, store.config.words], [b, ['b']]);
+    assert.strictEqual(store.setProfile('missing'), false);
+});
+
+test('an undo of the chat is lost with the chat, and the others stay', () => {
+    const { store } = create();
+    openChat(store);
+    store.set(['url'], 'b', 'Address');
+    store.setScope('chat');
+    store.set(['words'], [], 'Words');
+    store.setScope('all');
+    store.set(['summary', 'turns'], 9, 'Turns');
+    openChat(store, { overrides: { words: ['mine'] } });
+    store.undo();
+    assert.deepStrictEqual([store.config.summary.turns, store.config.words, store.undoLabel], [2, ['mine'], 'Address']);
+    store.undo();
+    assert.deepStrictEqual([store.config.url, store.config.words, store.undo()], ['a', ['mine'], false]);
+    // An undo shows the scope that it changes
+    store.setScope('chat');
+    store.set(['words'], ['x'], 'Words');
+    store.setScope('all');
+    store.undo();
+    assert.strictEqual(store.scope, 'chat');
+});
+
+test('a chat of someone else can\'t change where the login is sent, or break anything', () => {
+    const { store } = create();
+    openChat(store, JSON.parse('{ "profile": 5, "overrides": { "url": "http://evil", "voting": { "url": "http://evil" }, "words": "x", "summary": { "turns": 7 }, "__proto__": { "bad": 1 } } }'));
+    assert.deepStrictEqual(store.config, { ...small, summary: { enabled: false, turns: 7 } });
+    assert.strictEqual(store.config.bad, undefined);
+    store.setScope('chat');
+    assert.deepStrictEqual([store.set(['url'], 'c', 'Address'), store.canSet(['url']), store.compare({ url: 'c', summary: { turns: 7 } })], [false, false, []]);
+    store.replace({ url: 'c', words: [] }, 'JSON');
+    assert.deepStrictEqual([store.config.url, store.config.words], ['a', []]);
+    for (const wrong of [5, [], { overrides: [] }, { overrides: null }]) {
+        openChat(store, wrong);
+        assert.deepStrictEqual(store.config, small);
+    }
+});
+
+test('the layers are saved with the settings, and a card can be renamed', () => {
+    const { store } = create();
+    assert.deepStrictEqual(store.saved, {});
+    openChat(store);
+    store.setScope('card');
+    store.set(['words'], [], 'Words');
+    assert.deepStrictEqual(store.saved, { $layers: { profiles: {}, active: '', cards: { 'mary.png': { overrides: { words: [] } } } } });
+    assert.ok(store.moveCard('mary.png', 'anna.png'));
+    assert.deepStrictEqual([Object.keys(store.saved.$layers.cards), store.config.words], [['anna.png'], []]);
+    assert.ok(store.moveCard('anna.png', null));
+    assert.deepStrictEqual(store.saved, {});
+    store.load({ url: 'b', $layers: { profiles: { x: { name: 'X', overrides: { words: 'wrong', summary: { turns: 2 } } }, y: 1 }, active: 'gone', cards: [] } });
+    assert.deepStrictEqual(store.saved.$layers, { profiles: { x: { name: 'X', overrides: { summary: { turns: 2 } } } }, active: 'gone', cards: {} });
+    assert.strictEqual(store.config.url, 'b');
 });
 
 test('both kinds of JSON give the same settings back', () => {

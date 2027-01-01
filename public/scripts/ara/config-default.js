@@ -424,6 +424,24 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
       verbosity: "low",
     },
 
+    /** What SillyTavern shows. The game server doesn't use it, and SillyTavern doesn't send it */
+    ui: {
+      /** Colors in the results of the replies, instead of the ones of a random programming language */
+      decorateResults: true,
+      /** List over the sheet, with what the last reply changed */
+      lastChanges: true,
+      /** Warns when a line of the results looks like a stat, but couldn't be read */
+      unclearWarning: false,
+      /** The main stats over the message box */
+      miniSheet: true,
+      /** Which ones, by their names. Empty chooses them by itself */
+      miniSheetStats: [],
+      /** How full the context is, and how many turns fit before the next summary */
+      contextMeter: true,
+      /** The keys 1 to 9 pick a choice, when nothing is being written */
+      choiceKeys: false,
+    },
+
     voting: {
       url: "http://localhost:7861",
       enabled: false,

@@ -10,6 +10,7 @@ import {
     cancelStatusCheck,
     characters,
     chat,
+    chat_metadata,
     displayVersion,
     event_types,
     eventSource,
@@ -29,6 +30,7 @@ import {
     name1,
     name2,
     resultCheckStatus,
+    saveMetadata,
     saveSettingsDebounced,
     setOnlineStatus,
     startStatusLoading,
@@ -37,7 +39,7 @@ import {
     system_message_types,
     this_chid,
 } from '../script.js';
-import { getGroupNames, selected_group } from './group-chats.js';
+import { getGroupNames, groups, selected_group } from './group-chats.js';
 
 import {
     chatCompletionDefaultPrompts,
@@ -2118,18 +2120,32 @@ const ARA_configStore = createConfigStore({
     defaults: ARA_config_default,
     onChange: (store, change) => {
         ARA_local.config = store.config;
-        ARA_local.config_text = toSavedText(store.overrides);
+        ARA_local.config_text = toSavedText(store.saved);
         localStorage.setItem('ARA_local.config_text', ARA_local.config_text);
         ARA_local.configForm?.update(change);
         if (change) {
-            console.info(ARA_msg_suffix, 'config_overrides =', store.overrides);
-            saveSettingsDebounced();
+            console.info(ARA_msg_suffix, 'config_overrides =', store.usedOverrides);
+            if (change.isChat) {
+                chat_metadata.ara_settings = store.chat;
+                // At once, because another chat can be opened
+                saveMetadata();
+            } else {
+                saveSettingsDebounced();
+            }
             if (!change.path || change.path[0] === 'url') {
                 ARA_checkServer(store.config.url);
             }
         }
     },
 });
+
+/** The card and the chat can have their own settings. The ones of a card aren't in its file, or they'd be shared with it */
+function ARA_configSetContext() {
+    const character = characters[this_chid];
+    const group = selected_group && groups.find(({ id }) => id === selected_group);
+    const card = group ? { key: `group:${group.id}`, name: group.name } : character ? { key: character.avatar, name: character.name } : null;
+    ARA_configStore.setContext({ card, chat: chat_metadata.ara_settings, hasChat: Boolean(getCurrentChatId()) });
+}
 
 /** Changes of the player in a saved config. Older versions saved all of it, with the defaults that they had */
 function ARA_readSavedConfig(config_text) {
@@ -2267,6 +2283,9 @@ const ARAonLoad = () => {
     ARA_local.configForm = createConfigForm(document.querySelector('#ARA-config'), ARA_configStore, {
         getOldText: () => localStorage.getItem('ARA_local.config_text_old'),
     });
+    eventSource.on(event_types.CHAT_CHANGED, ARA_configSetContext);
+    eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => ARA_configStore.moveCard(from, to));
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => ARA_configStore.moveCard(character?.avatar, null));
     ARA_initPanel({ getServerUrl: () => ARA_local.config.url });
     initSheetView({ render: ARA_drawSheet });
 
@@ -3013,7 +3032,9 @@ async function ARA_generateSummary(signal) {
 }
 
 function ARA_config_overrides() {
-    return ARA_configStore.overrides;
+    // The server doesn't use what is only shown here, and another config makes it build the sheet again
+    const { ui, ...overrides } = ARA_configStore.usedOverrides;
+    return overrides;
 }
 
 /** Settings that the game server uses. The others stay here, some have passwords and keys */

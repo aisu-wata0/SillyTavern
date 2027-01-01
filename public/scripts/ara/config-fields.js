@@ -22,11 +22,14 @@ const efforts = ['low', 'medium', 'high'];
 
 export const SECTIONS = [
     {
-        title: 'Game server', icon: 'fa-server', fields: {
-            'url': { label: 'Address', type: 'url', help: 'Only change it to use another game server.' },
-            'request_timeout_ms': { label: 'Longest wait for a prompt', ...seconds },
-            'request_result_timeout_ms': { label: 'Longest wait for the results of a reply', ...seconds },
-            'debug': { label: 'Debug', help: 'The server sends everything that it knows, to read it in the console of the browser. The answers are much bigger.' },
+        title: 'What is shown', icon: 'fa-eye', fields: {
+            'ui.decorateResults': { label: 'Colors in the results', help: 'In the blocks with the stats of each reply. Only how they look changes, not the message.' },
+            'ui.lastChanges': { label: 'Changes of the last reply', help: 'A list over the sheet.' },
+            'ui.miniSheet': { label: 'Small sheet over the message box', help: 'So the main stats are visible with the panel closed.' },
+            'ui.miniSheetStats': { label: 'Stats of the small sheet', help: 'Like Health or Gold. Empty chooses the main ones.' },
+            'ui.contextMeter': { label: 'How full the context is', help: 'With about how many turns fit before the next summary. It\'s in the Summary tab, and in the small sheet.' },
+            'ui.unclearWarning': { label: 'Warn about lines that couldn\'t be read', help: 'When a line of the results looks like a stat, but the game couldn\'t tell what it does.' },
+            'ui.choiceKeys': { label: 'Keys 1 to 9 pick a choice', help: 'Only when you aren\'t writing anything.' },
         },
     },
     {
@@ -63,6 +66,14 @@ export const SECTIONS = [
             'game.substitutions.cardNameToCharNameOnCard': { label: 'Use the character\'s name in the card', help: 'Instead of the name of the card, like "Sister RPG".' },
             'game.substitutions.cardNameToCharNameOnChat': { label: 'Use the character\'s name in the chat' },
             'userName': { label: 'Your name, if there\'s none', type: 'line' },
+        },
+    },
+    {
+        title: 'Game server', icon: 'fa-server', fields: {
+            'url': { label: 'Address', type: 'url', help: 'Only change it to use another game server.' },
+            'request_timeout_ms': { label: 'Longest wait for a prompt', ...seconds },
+            'request_result_timeout_ms': { label: 'Longest wait for the results of a reply', ...seconds },
+            'debug': { label: 'Debug', help: 'The server sends everything that it knows, to read it in the console of the browser. The answers are much bigger.' },
         },
     },
     {

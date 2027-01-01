@@ -486,6 +486,30 @@ textarea.ara-json {
     resize: vertical;
 }
 
+.ara-scopes {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+}
+
+.ara-scope-buttons .ara-button {
+    flex: 1;
+    white-space: nowrap;
+    justify-content: center;
+}
+
+.ara-scopes select {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.ara-hidden-by:not(:empty) {
+    display: block;
+    color: var(--SmartThemeQuoteColor);
+}
+
 /* A finger needs more space than a mouse */
 @media (pointer: coarse) {
     #ara-panel .ara-button,

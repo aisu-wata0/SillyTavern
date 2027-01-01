@@ -1,5 +1,6 @@
 /**
- * The settings of Absolute RPG Adventure: what the player changed (`overrides`), and the defaults for everything else.
+ * The settings of Absolute RPG Adventure. They're in layers, and each one only has what it changes (`overrides`):
+ * the defaults, the Default profile, the chosen profile, the card and the chat. The last one that has a setting wins.
  * Nothing here uses the page, so `tests/ara/config.mjs` can test it.
  */
 
@@ -30,7 +31,8 @@ const isSameKind = (value, fallback) => Array.isArray(value) === Array.isArray(f
 export function mergeConfig(overrides, defaults) {
     const config = copy(defaults);
     for (const [key, value] of Object.entries(overrides ?? {})) {
-        if (value === null || value === undefined || (has(defaults, key) && !isSameKind(value, defaults[key]))) {
+        // A chat can come from someone else
+        if (key === '__proto__' || value === null || value === undefined || (has(defaults, key) && !isSameKind(value, defaults[key]))) {
             continue;
         }
         config[key] = isMap(value) && has(defaults, key) ? mergeConfig(value, defaults[key]) : copy(value);
@@ -38,21 +40,21 @@ export function mergeConfig(overrides, defaults) {
     return config;
 }
 
-/** Only what is different from the defaults */
-export function getOverrides(config, defaults) {
+/** Only what is different from the defaults. With `keepSame`, only what can't be used is left out */
+export function getOverrides(config, defaults, keepSame = false) {
     const overrides = {};
     for (const [key, value] of Object.entries(config ?? {})) {
-        if (value === null || value === undefined) {
+        if (key === '__proto__' || value === null || value === undefined) {
             continue;
         }
         if (!has(defaults, key)) {
             overrides[key] = copy(value);
         } else if (isMap(value) && isMap(defaults[key])) {
-            const inside = getOverrides(value, defaults[key]);
+            const inside = getOverrides(value, defaults[key], keepSame);
             if (Object.keys(inside).length) {
                 overrides[key] = inside;
             }
-        } else if (isSameKind(value, defaults[key]) && !isSame(value, defaults[key])) {
+        } else if (isSameKind(value, defaults[key]) && (keepSame || !isSame(value, defaults[key]))) {
             overrides[key] = copy(value);
         }
     }
@@ -232,47 +234,205 @@ export const isSavedAsOverrides = (text) => text.startsWith(OVERRIDES_MARK);
 /** To save it. Older versions of this program can read it too, so it's in one line */
 export const toSavedText = (overrides) => `${OVERRIDES_MARK} ${JSON.stringify(overrides)}`;
 
+/** Where the profiles and the cards are saved, beside the settings of the Default profile. Older versions ignore it */
+const LAYERS_KEY = '$layers';
+/** The login is sent to these addresses, so a card or a chat of someone else can't change them */
+const ONLY_FOR_ALL = ['url', 'voting.url'];
+export const SCOPES = ['all', 'card', 'chat'];
+
+const withoutKeys = (overrides, keys) => keys.reduce((result, key) => withSetting(result, key.split('.'), undefined), overrides);
+const getNewId = (used) => {
+    let id;
+    do {
+        id = Math.random().toString(36).slice(2, 8);
+    } while (!id || has(used, id));
+    return id;
+};
+
 /**
- * Keeps the overrides, with undo and redo.
+ * Keeps the settings of all the layers, with undo and redo. The form shows one `scope` at a time: all the chats (with the
+ * profile that they use), the open card, or the open chat.
  * @param {object} options
  * @param {object} options.defaults
- * @param {(store: object, change: object?) => void} options.onChange Called after each change, to save and show it
+ * @param {(store: object, change: object?) => void} options.onChange Called after each change, to save and show it.
+ *   `change.isChat` says if it's the chat that has to be saved, and not the settings. Without a change, only what is shown changed
  */
 export function createConfigStore({ defaults, onChange = () => { } }) {
     let past = [];
     let future = [];
+    /** `base` is the Default profile. `active` is the profile of all the chats, '' is only the Default one */
+    let data = { base: {}, profiles: {}, active: '', cards: {} };
+    /** Of the open chat: `{ profile, overrides }` */
+    let chat = {};
+    let context = { card: null, hasChat: false };
+    let scope = 'all';
+
+    const clean = (overrides) => isMap(overrides) ? getOverrides(overrides, defaults, true) : {};
+    const cleanLayer = (layer) => isMap(layer) ? {
+        ...(typeof layer.profile === 'string' ? { profile: layer.profile } : {}),
+        overrides: withoutKeys(clean(layer.overrides), ONLY_FOR_ALL),
+    } : { overrides: {} };
+    const getCard = () => (context.card && has(data.cards, context.card.key) && data.cards[context.card.key]) || { overrides: {} };
+    const isProfile = (id) => id === '' || (typeof id === 'string' && has(data.profiles, id));
+
+    /** The profile that a scope uses. One that doesn't exist anymore is skipped */
+    const getProfile = (ofScope) => [
+        ...(ofScope === 'chat' ? [chat.profile] : []),
+        ...(ofScope !== 'all' ? [getCard().profile] : []),
+        data.active, '',
+    ].find(isProfile);
+
+    /** The layers of a scope, the last one is the one that it edits */
+    function getLayers(ofScope) {
+        const profile = getProfile(ofScope);
+        return [
+            { name: 'the Default profile', overrides: data.base },
+            ...(profile ? [{ name: `the profile "${data.profiles[profile].name}"`, overrides: data.profiles[profile].overrides }] : []),
+            ...(ofScope !== 'all' ? [{ name: 'this card', overrides: getCard().overrides }] : []),
+            ...(ofScope === 'chat' ? [{ name: 'this chat', overrides: chat.overrides ?? {} }] : []),
+        ];
+    }
+    const merge = (layers) => layers.reduce((config, { overrides }) => mergeConfig(overrides, config), copy(defaults));
+
     const store = {
         defaults,
-        overrides: {},
+        /** What is used: all the layers of the open chat */
         config: copy(defaults),
+        /** Of the scope that is shown: its own changes, what is below them, and both */
+        overrides: {},
+        inherited: copy(defaults),
+        shown: copy(defaults),
+        get scope() { return scope; },
+        get context() { return context; },
+        get chat() { return chat; },
         get undoLabel() { return past.at(-1)?.label; },
         get redoLabel() { return future.at(-1)?.label; },
-    };
-    const apply = (overrides, change) => {
-        store.overrides = overrides;
-        store.config = mergeConfig(overrides, defaults);
-        onChange(store, change);
+        /** `[{ id, name }]`, without the Default one */
+        get profiles() { return Object.entries(data.profiles).map(([id, { name }]) => ({ id, name })); },
+        /** The profile that this scope chose. `undefined` uses the one of the scope before it */
+        get profile() {
+            const chosen = { all: data.active, card: getCard().profile, chat: chat.profile }[scope];
+            return isProfile(chosen) ? chosen : scope === 'all' ? '' : undefined;
+        },
+        /** What is different from the defaults in what is used */
+        get usedOverrides() { return getOverrides(store.config, defaults); },
+        /** To save it in the settings */
+        get saved() {
+            const { base, ...layers } = data;
+            const isEmpty = !layers.active && !Object.keys(layers.profiles).length && !Object.keys(layers.cards).length;
+            return isEmpty ? base : { ...base, [LAYERS_KEY]: layers };
+        },
     };
 
-    /** Settings that were loaded, there's nothing to undo before them */
-    store.load = (overrides) => {
-        past = [];
-        future = [];
-        apply(getOverrides(overrides, defaults), null);
-    };
-    /** Replaces all the overrides. `path` is the setting that changed, if it was only one. Returns false if it was already like that */
-    store.replace = (overrides, label, path = null) => {
-        const after = getOverrides(overrides, defaults);
-        if (isSame(after, store.overrides)) {
+    function refresh(change) {
+        const layers = getLayers(scope);
+        store.overrides = layers.at(-1).overrides;
+        store.inherited = merge(layers.slice(0, -1));
+        store.shown = mergeConfig(store.overrides, store.inherited);
+        store.config = merge(getLayers('chat'));
+        onChange(store, change);
+    }
+
+    /** Uses other data, or another chat, as one change that can be undone */
+    function commit({ data: nextData = data, chat: nextChat = chat }, label, path = null) {
+        if (isSame(nextData, data) && isSame(nextChat, chat)) {
             return false;
         }
-        past = [...past, { label, path, before: store.overrides, after }].slice(-HISTORY_MAX);
+        const isChat = nextChat !== chat;
+        past = [...past, { label, path, scope, card: context.card?.key, isChat, before: { data, chat }, after: { data: nextData, chat: nextChat } }].slice(-HISTORY_MAX);
         future = [];
-        apply(after, { type: 'change', label, path });
+        data = nextData;
+        chat = nextChat;
+        refresh({ type: 'change', label, path, isChat });
         return true;
+    }
+
+    function withLayer(change) {
+        if (scope === 'chat') {
+            return { chat: { overrides: {}, ...chat, ...change } };
+        }
+        if (scope === 'card') {
+            const card = { ...getCard(), ...change };
+            const { [context.card.key]: _, ...cards } = data.cards;
+            const isEmpty = card.profile === undefined && !Object.keys(card.overrides).length;
+            return { data: { ...data, cards: isEmpty ? cards : { ...cards, [context.card.key]: card } } };
+        }
+        if ('profile' in change) {
+            return { data: { ...data, active: change.profile ?? '' } };
+        }
+        const active = getProfile('all');
+        return {
+            data: active
+                ? { ...data, profiles: { ...data.profiles, [active]: { ...data.profiles[active], ...change } } }
+                : { ...data, base: change.overrides },
+        };
+    }
+
+    /** What was saved, there's nothing to undo before it */
+    store.load = (saved) => {
+        const { [LAYERS_KEY]: layers, ...base } = saved ?? {};
+        const readAll = (map, read) => Object.fromEntries(Object.entries(isMap(map) ? map : {}).filter(([, value]) => isMap(value)).map(([key, value]) => [key, read(value, key)]));
+        past = [];
+        future = [];
+        data = {
+            base: getOverrides(base, defaults),
+            profiles: readAll(layers?.profiles, ({ name, overrides }, id) => ({ name: String(name ?? id), overrides: clean(overrides) })),
+            active: typeof layers?.active === 'string' ? layers.active : '',
+            cards: readAll(layers?.cards, cleanLayer),
+        };
+        refresh(null);
     };
-    store.set = (path, value, label) => store.replace(withSetting(store.overrides, path, value), label, path);
+    /** Another chat was opened. `card` is `{ key, name }`, and `chat` what the chat has saved */
+    store.setContext = ({ card = null, chat: saved = null, hasChat = false }) => {
+        context = { card, hasChat };
+        chat = cleanLayer(saved);
+        past = past.filter(({ isChat }) => !isChat);
+        future = future.filter(({ isChat }) => !isChat);
+        if ((scope === 'chat' && !hasChat) || (scope === 'card' && !card)) {
+            scope = 'all';
+        }
+        refresh(null);
+    };
+    store.canUse = (name) => name === 'all' || (name === 'card' ? Boolean(context.card) : context.hasChat);
+    store.setScope = (name) => {
+        if (SCOPES.includes(name) && store.canUse(name)) {
+            scope = name;
+            refresh(null);
+        }
+    };
+    store.countOverrides = (name) => listSettings(getLayers(name).at(-1).overrides).length;
+    /** If this scope can have this setting */
+    store.canSet = (path) => scope === 'all' || !ONLY_FOR_ALL.includes(path.join('.'));
+
+    /** Replaces all the overrides of the scope. Returns false if it was already like that */
+    store.replace = (overrides, label) => {
+        const { [LAYERS_KEY]: _, ...rest } = overrides;
+        const after = getOverrides(rest, store.inherited);
+        return commit(withLayer({ overrides: scope === 'all' ? after : withoutKeys(after, ONLY_FOR_ALL) }), label);
+    };
+    /** With the value that it would have anyway, it isn't an override */
+    store.set = (path, value, label) => {
+        if (!store.canSet(path)) {
+            return false;
+        }
+        const isInherited = value === undefined || isSame(value, getSetting(store.inherited, path));
+        return commit(withLayer({ overrides: clean(withSetting(store.overrides, path, isInherited ? undefined : copy(value))) }), label, path);
+    };
     store.reset = (path, label) => store.set(path, undefined, label);
+
+    function goTo(change, type) {
+        const { data: nextData, chat: nextChat } = type === 'undo' ? change.before : change.after;
+        data = nextData;
+        if (change.isChat) {
+            chat = nextChat;
+        }
+        // To see what it changed
+        if (store.canUse(change.scope) && (change.scope !== 'card' || change.card === context.card?.key)) {
+            scope = change.scope;
+        }
+        refresh({ type, label: change.label, path: change.path, isChat: change.isChat });
+        return true;
+    }
     store.undo = () => {
         const change = past.at(-1);
         if (!change) {
@@ -280,8 +440,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         }
         past = past.slice(0, -1);
         future = [...future, change];
-        apply(change.before, { type: 'undo', label: change.label, path: change.path });
-        return true;
+        return goTo(change, 'undo');
     };
     store.redo = () => {
         const change = future.at(-1);
@@ -290,17 +449,70 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         }
         future = future.slice(0, -1);
         past = [...past, change];
-        apply(change.after, { type: 'redo', label: change.label, path: change.path });
-        return true;
+        return goTo(change, 'redo');
     };
     store.isOverridden = (path) => getSetting(store.overrides, path) !== undefined;
-    /** Paths of what is different between the current settings and `overrides` */
+    /** The layer that an inherited value comes from */
+    store.getSource = (path) => getLayers(scope).slice(0, -1).findLast(({ overrides }) => getSetting(overrides, path) !== undefined)?.name ?? 'the original settings';
+    /** The layer that decides this setting in the open chat, if it isn't what this scope shows */
+    store.getHidingLayer = (path) => isSame(getSetting(store.config, path), getSetting(store.shown, path))
+        ? null
+        : getLayers('chat').findLast(({ overrides }) => getSetting(overrides, path) !== undefined)?.name ?? 'the original settings';
+    /** Paths of what is different between the settings of this scope and `overrides` */
     store.compare = (overrides) => {
-        const now = new Map(listSettings(store.overrides).map(([path, value]) => [JSON.stringify(path), value]));
-        const next = new Map(listSettings(getOverrides(overrides, defaults)).map(([path, value]) => [JSON.stringify(path), value]));
+        const read = (layer) => new Map(listSettings(getOverrides(layer, store.inherited)).filter(([path]) => store.canSet(path)).map(([path, value]) => [JSON.stringify(path), value]));
+        const now = read(store.overrides);
+        const next = read(overrides);
         return [...new Set([...now.keys(), ...next.keys()])]
             .filter(key => !now.has(key) || !next.has(key) || !isSame(now.get(key), next.get(key)))
             .map(key => JSON.parse(key));
+    };
+
+    // # Profiles
+
+    const getName = (id) => id === undefined ? 'same as before' : id === '' ? 'Default' : data.profiles[id].name;
+    store.setProfile = (id) => id !== undefined && !isProfile(id) ? false : commit(withLayer({ profile: id }), `Profile: ${getName(id)}`);
+    /** Adds a profile, empty or with what the one of this scope changes, and uses it in this scope */
+    store.addProfile = (name, isCopy = false) => {
+        const source = getProfile(scope);
+        const id = getNewId(data.profiles);
+        const overrides = isCopy ? (source ? data.profiles[source].overrides : data.base) : {};
+        const next = { ...data, profiles: { ...data.profiles, [id]: { name, overrides } } };
+        if (scope === 'chat') {
+            // The chat and the settings are saved in different places, so they're two changes
+            commit({ data: next }, `New profile: ${name}`);
+            return store.setProfile(id);
+        }
+        const before = data;
+        data = next;
+        const { data: after } = withLayer({ profile: id });
+        data = before;
+        return commit({ data: after }, `New profile: ${name}`);
+    };
+    store.renameProfile = (id, name) => commit({ data: { ...data, profiles: { ...data.profiles, [id]: { ...data.profiles[id], name } } } }, `Profile: ${name}`);
+    /** The cards and chats that used it go back to the one of all the chats */
+    store.deleteProfile = (id) => {
+        const { [id]: deleted, ...profiles } = data.profiles;
+        return deleted ? commit({ data: { ...data, profiles, active: data.active === id ? '' : data.active } }, `Deleted profile: ${deleted.name}`) : false;
+    };
+
+    // # Cards
+
+    /** The card has another file now, or doesn't exist anymore when `to` is null */
+    store.moveCard = (from, to) => {
+        if (!has(data.cards, from)) {
+            return false;
+        }
+        const { [from]: card, ...cards } = data.cards;
+        data = { ...data, cards: to ? { ...cards, [to]: card } : cards };
+        if (to && context.card?.key === from) {
+            context = { ...context, card: { ...context.card, key: to } };
+        }
+        // They have the old name
+        past = [];
+        future = [];
+        refresh({ type: 'move', isChat: false });
+        return true;
     };
     return store;
 }
