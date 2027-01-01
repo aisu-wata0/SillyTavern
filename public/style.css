@@ -2764,7 +2764,6 @@ input[type="file"] {
     filter: brightness(150%);
 }
 
-#ARA_button_panel_pin_div,
 #rm_button_characters,
 #rm_button_panel_pin_div,
 #lm_button_panel_pin_div,
@@ -2774,7 +2773,6 @@ input[type="file"] {
     padding: 1px;
 }
 
-#ARA_button_panel_pin_div,
 #rm_button_panel_pin_div,
 #lm_button_panel_pin_div,
 #WI_button_panel_pin_div {
@@ -2782,57 +2780,49 @@ input[type="file"] {
     transition: var(--animation-duration-2x);
 }
 
-#ARA_button_panel_pin_div:hover,
 #rm_button_panel_pin_div:hover,
 #rm_button_panel_pin_div:has(:focus-visible),
 #lm_button_panel_pin_div:hover,
-#WI_button_panel_pin_div:hover,
 #lm_button_panel_pin_div:has(:focus-visible),
+#WI_button_panel_pin_div:hover,
 #WI_button_panel_pin_div:has(:focus-visible) {
     opacity: 1;
 }
 
-#ARA_button_panel_pin_div,
 #lm_button_panel_pin_div {
     text-align: start;
 }
 
-#ARA_button_panel_pin,
 #rm_button_panel_pin,
 #lm_button_panel_pin,
 #WI_panel_pin {
     display: none;
 }
 
-#ARA_button_panel_pin:checked+label,
 #rm_button_panel_pin:checked+label,
 #lm_button_panel_pin:checked+label,
 #WI_panel_pin:checked+label {
     display: inline;
 }
 
-#ARA_button_panel_pin:checked+label .checked,
 #rm_button_panel_pin:checked+label .checked,
 #lm_button_panel_pin:checked+label .checked,
 #WI_panel_pin:checked+label .checked {
     display: inline;
 }
 
-#ARA_button_panel_pin:checked+label .unchecked,
 #rm_button_panel_pin:checked+label .unchecked,
 #lm_button_panel_pin:checked+label .unchecked,
 #WI_panel_pin:checked+label .unchecked {
     display: none;
 }
 
-#ARA_button_panel_pin:not(:checked)+label .checked,
 #rm_button_panel_pin:not(:checked)+label .checked,
 #lm_button_panel_pin:not(:checked)+label .checked,
 #WI_panel_pin:not(:checked)+label .checked {
     display: none;
 }
 
-#ARA_button_panel_pin:not(:checked)+label .unchecked,
 #rm_button_panel_pin:not(:checked)+label .unchecked,
 #lm_button_panel_pin:not(:checked)+label .unchecked,
 #WI_panel_pin:not(:checked)+label .unchecked {
@@ -5149,35 +5139,6 @@ a:hover {
 /*           Right nav panel and nav-toggle */
 /* ############################################################# */
 
-#ara-panel,
-#right-nav-panel {
-    width: calc((100vw - var(--sheldWidth) - 2px) /2);
-    width: calc((100dvw - var(--sheldWidth) - 2px) /2);
-    max-height: calc(100vh - var(--topBarBlockSize));
-    max-height: calc(100dvh - var(--topBarBlockSize));
-    height: calc(100vh - var(--topBarBlockSize));
-    height: calc(100dvh - var(--topBarBlockSize));
-    position: fixed;
-    top: 0;
-    margin: 0;
-    right: 0;
-    left: calc(100% - var(--sheldWidth) /2 + var(--sheldWidth) +1px);
-    padding: 5px;
-    margin-bottom: 5px;
-    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-    background-color: var(--SmartThemeBlurTintColor);
-    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength)));
-    z-index: 3000;
-
-    border: 1px solid var(--SmartThemeBorderColor);
-
-    box-shadow: none;
-    border-radius: 10px;
-    overflow: hidden;
-    flex-flow: column;
-    min-width: 100px;
-}
-
 #nav-toggle {
     position: fixed;
     right: 13px;
@@ -6002,7 +5963,6 @@ body:not(.movingUI) .drawer-content.maximized {
 .lastInContext {
     border-top: 3px dotted var(--SmartThemeQuoteColor) !important;
 }
-
 
 .icon-svg {
     /* Takes on the color of the surrounding text */

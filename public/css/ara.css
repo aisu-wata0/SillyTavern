@@ -23,6 +23,27 @@
     display: none !important;
 }
 
+/* The pin, as the ones of the other panels in style.css */
+#ARA_button_panel_pin_div {
+    display: inline;
+    padding: 1px;
+    font-size: 24px;
+    opacity: 0.5;
+    text-align: start;
+    transition: var(--animation-duration-2x);
+}
+
+#ARA_button_panel_pin_div:hover,
+#ARA_button_panel_pin_div:has(:focus-visible) {
+    opacity: 1;
+}
+
+#ARA_button_panel_pin,
+#ARA_button_panel_pin:checked + label .unchecked,
+#ARA_button_panel_pin:not(:checked) + label .checked {
+    display: none;
+}
+
 #ara-panel h3,
 #ara-panel h4 {
     margin: 0;
@@ -792,7 +813,7 @@ textarea.ara-json {
     overflow-wrap: anywhere;
 }
 
-/* Keys of the choices, see `ARA_onChoiceKey` */
+/* Keys of the choices, see `choices.js` */
 .ara-choice-keys .last_mes .mes_text {
     counter-reset: ara-choice;
 }
