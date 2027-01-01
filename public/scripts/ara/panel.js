@@ -131,6 +131,14 @@ function selectTab(name) {
     }
 }
 
+/** Opens the panel in one of its tabs */
+export function ARA_openTab(name) {
+    if (!find('#ara-panel').classList.contains('openDrawer')) {
+        find('#AraDrawerIcon').click();
+    }
+    find(`#ara-panel [role="tab"][data-tab="${name}"]`).click();
+}
+
 export function ARA_initPanel(options) {
     getServerUrl = options.getServerUrl;
     const tabs = [...document.querySelectorAll('#ara-panel [role="tab"]')];

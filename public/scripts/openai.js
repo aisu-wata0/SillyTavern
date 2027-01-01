@@ -30,14 +30,17 @@ import {
     name1,
     name2,
     resultCheckStatus,
+    saveChatConditional,
     saveMetadata,
     saveSettingsDebounced,
     setOnlineStatus,
     startStatusLoading,
     substituteParams,
     substituteParamsExtended,
+    syncMesToSwipe,
     system_message_types,
     this_chid,
+    updateMessageBlock,
 } from '../script.js';
 import { getGroupNames, groups, selected_group } from './group-chats.js';
 
@@ -2125,6 +2128,7 @@ const ARA_configStore = createConfigStore({
         ARA_local.config_text = toSavedText(store.saved);
         localStorage.setItem('ARA_local.config_text', ARA_local.config_text);
         ARA_local.configForm?.update(change);
+        document.body.classList.toggle('ara-choice-keys', store.config.ui.choiceKeys);
         if (ARA_local.configForm) {
             updateResultBlocks();
             updateSettings();
@@ -2293,7 +2297,16 @@ const ARAonLoad = () => {
     eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => ARA_configStore.moveCard(from, to));
     eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => ARA_configStore.moveCard(character?.avatar, null));
     ARA_initPanel({ getServerUrl: () => ARA_local.config.url });
-    initSheetView({ render: ARA_drawSheet, getSettings: () => ARA_local.config.ui });
+    initSheetView({
+        render: ARA_drawSheet,
+        getSettings: () => ({ ...ARA_local.config.ui, isOn: power_user.absoluteRPGAdventure }),
+        requestHistory: (body) => ARA_request('/sheetHistory', body),
+        requestEdit: (body) => ARA_request('/editStat', body),
+        getReply: ARA_getLastReply,
+        saveReply: ARA_saveReply,
+    });
+    document.querySelector('#absoluteRPGAdventure').addEventListener('input', () => setTimeout(updateSettings));
+    document.addEventListener('keydown', ARA_onChoiceKey);
 
     // # summary
     /** @type {HTMLInputElement} */
@@ -2875,6 +2888,65 @@ async function ARA_get() {
 /** Cards can put anything in the sheet. Colors and layout stay, but not what runs code, changes the rest of the page or sends forms */
 function ARA_sanitizeSheet(html) {
     return DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form'] });
+}
+
+/** Asks the game server something about the open chat. Fails with a text for the player */
+async function ARA_request(path, body) {
+    if (!await ARA_get()) {
+        throw new Error('Log in with Discord first');
+    }
+    let res;
+    try {
+        res = await fetchWithTimeout(ARA_local.config.url + path, {
+            method: 'POST',
+            headers: ARA_headers,
+            body: JSON.stringify({ ...body, omit: ARA_OMIT, include: ARA_INCLUDE, ARA: { ...ARA, config: ARA_requestConfig(), chat_id: getCurrentChatId() } }),
+        }, ARA_local.config.request_timeout_ms);
+    } catch (error) {
+        throw new Error('The game server doesn\'t answer', { cause: error });
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        const notFound = res.status === 404 && !data.error ? 'The game server is an older version, it can\'t do this yet' : null;
+        throw Object.assign(new Error(notFound ?? data.error ?? `The game server answered ${res.status}`), { id: data.id });
+    }
+    return data;
+}
+
+/** The last reply of the AI, where a correction is written */
+function ARA_getLastReply() {
+    const id = chat.findLastIndex(({ is_user, is_system }) => !is_user && !is_system);
+    return id < 0 ? null : { id, text: chat[id].mes, chat_id: getCurrentChatId() };
+}
+
+/** Changes the text of a reply, if it's still the same one */
+async function ARA_saveReply({ id, text, chat_id }, newText) {
+    if (is_send_press || isGenerating()) {
+        throw new Error('Wait for the reply to end first');
+    }
+    const message = chat[id];
+    if (chat_id !== getCurrentChatId() || message?.mes !== text) {
+        throw new Error('The reply changed since then. Open this again');
+    }
+    message.mes = newText;
+    await eventSource.emit(event_types.MESSAGE_EDITED, id);
+    syncMesToSwipe(id);
+    updateMessageBlock(id, message);
+    await eventSource.emit(event_types.MESSAGE_UPDATED, id);
+    await saveChatConditional();
+}
+
+/** The keys 1 to 9 click on a choice of the last message, if the player wants it and isn't writing */
+function ARA_onChoiceKey(event) {
+    if (!power_user.absoluteRPGAdventure || !ARA_local.config.ui.choiceKeys || !/^[1-9]$/.test(event.key) || event.ctrlKey || event.altKey || event.metaKey || event.repeat
+        || event.target.closest?.('input, textarea, select, [contenteditable="true"], dialog') || document.querySelector('dialog[open]')) {
+        return;
+    }
+    const choice = document.querySelectorAll(`#chat .last_mes ${RPGchoiceOptionHTMLSelector}`)[Number(event.key) - 1];
+    if (choice) {
+        event.preventDefault();
+        choice.click();
+    }
 }
 
 /** Shows the text of a sheet in an element */

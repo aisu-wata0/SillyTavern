@@ -547,6 +547,235 @@ textarea.ara-json {
     color: var(--SmartThemeQuoteColor);
 }
 
+/* Small sheet over the message box */
+#ara-mini {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    overflow-x: auto;
+    width: 100%;
+    padding: 3px 10px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    background-color: var(--SmartThemeBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+    font: inherit;
+    font-size: 0.85em;
+    cursor: pointer;
+    scrollbar-width: none;
+}
+
+#ara-mini[hidden] {
+    display: none;
+}
+
+.ara-mini-stat {
+    flex-shrink: 0;
+    min-width: 5em;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.ara-mini-context {
+    margin-left: auto;
+}
+
+.ara-bar {
+    display: block;
+    overflow: hidden;
+    height: 4px;
+    border-radius: 2px;
+    background-color: var(--white30a);
+}
+
+.ara-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background-color: #5c9ded;
+}
+
+.ara-low .ara-bar > span {
+    background-color: #e0645c;
+}
+
+.ara-context {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+}
+
+.ara-context small {
+    display: block;
+    margin-top: 4px;
+}
+
+/* Tools over the sheet */
+.ara-tool {
+    margin-bottom: 8px;
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    background-color: var(--black30a);
+}
+
+.ara-tool h4 {
+    margin: 8px 0 4px;
+}
+
+.ara-time-bar {
+    flex-wrap: nowrap;
+}
+
+.ara-time-bar input {
+    flex: 1;
+    min-width: 0;
+}
+
+.ara-tool select {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.ara-chart {
+    position: relative;
+}
+
+.ara-chart svg {
+    display: block;
+    width: 100%;
+    cursor: pointer;
+}
+
+.ara-chart text {
+    fill: var(--SmartThemeBodyColor);
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+.ara-chart-grid {
+    stroke: var(--SmartThemeBodyColor);
+    stroke-opacity: 0.15;
+}
+
+.ara-chart-line {
+    fill: none;
+    stroke: #5c9ded;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+.ara-chart-marker line {
+    stroke: var(--SmartThemeBodyColor);
+    stroke-opacity: 0.4;
+}
+
+.ara-chart-marker circle {
+    fill: #5c9ded;
+    stroke: var(--SmartThemeBlurTintColor);
+    stroke-width: 2;
+}
+
+.ara-chart-tooltip {
+    min-height: 1.4em;
+    font-size: 0.85em;
+    text-align: right;
+}
+
+.ara-time-table table {
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+
+.ara-time-table th,
+.ara-time-table td {
+    text-align: right;
+}
+
+.ara-quest {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.ara-quest > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.ara-quest > summary > span:first-child {
+    flex: 1;
+    font-weight: 600;
+}
+
+.ara-quest p,
+.ara-quest ol {
+    margin: 4px 0;
+}
+
+.ara-quest-old {
+    opacity: 0.65;
+}
+
+.ara-badge {
+    padding: 0 7px;
+    border: 1px solid;
+    border-radius: 1em;
+    font-size: 0.8em;
+}
+
+.ara-stat {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 2.2em;
+}
+
+.ara-stat > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ara-stat .text_pole {
+    width: 5.5em;
+    margin: 0;
+}
+
+.ara-stat-text .text_pole {
+    flex: 1.5;
+    width: auto;
+}
+
+.ara-stat-wrong .text_pole {
+    border-color: #e0645c;
+}
+
+.ara-unclear {
+    align-items: start;
+}
+
+.ara-unclear ul {
+    margin: 4px 0 0;
+    padding-left: 1.2em;
+}
+
+/* Keys of the choices, see `ARA_onChoiceKey` */
+.ara-choice-keys .last_mes .mes_text {
+    counter-reset: ara-choice;
+}
+
+.ara-choice-keys .last_mes .custom-RPG-choice-option::before {
+    content: counter(ara-choice) " ";
+    counter-increment: ara-choice;
+    font-weight: 700;
+    opacity: 0.6;
+}
+
 /* A finger needs more space than a mouse */
 @media (pointer: coarse) {
     #ara-panel .ara-button,
