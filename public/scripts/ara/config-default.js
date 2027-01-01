@@ -1,6 +1,6 @@
 /** Default settings of the players. Don't edit it, `deploy.js` of the game server makes it from its `config.js` */
 export default {
-    // SillyTavern uses `ARA_SERVER_URL` of `public/scripts/openai.js` as the default
+    // SillyTavern uses `SERVER_URL` of `public/scripts/ara/player-config.js` as the default
     url: "https://arpg-adventure.ngrok-free.dev",
 
     summary: {
