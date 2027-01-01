@@ -430,11 +430,7 @@ function RA_autoconnect(PrevApi) {
 }
 
 function LoadLocalBoolAisu(key) {
-    let o = accountStorage.getItem(key)
-    if (typeof o === 'boolean') {
-        return o
-    }
-    return !(o == 'false')
+    return String(accountStorage.getItem(key)) === 'true';
 }
 function SaveLocalAisu(key, value) {
     accountStorage.setItem(key, value);
@@ -826,37 +822,20 @@ export function initRossMods() {
         }
 
         $(ARAPin).on('click', function () {
-            SaveLocalAisu('ARALockOn', $(ARAPin).prop('checked'));
-            let ARAPin_icon0 = $(ARAPin).siblings('label')[0].children[0];
-            let ARAPin_icon1 = $(ARAPin).siblings('label')[0].children[1];
-            if ($(ARAPin).prop('checked') == true) {
-                console.debug('adding pin class to Left nav');
-                $(ARAPanel).addClass('pinnedOpen');
-
-                $(ARAPin_icon0).css('display', 'none');
-                $(ARAPin_icon1).css('display', 'inline');
-            } else {
-                console.debug('removing pin class from Left nav');
-                $(ARAPanel).removeClass('pinnedOpen');
-
-                if ($(ARAPanel).hasClass('openDrawer') && $('.openDrawer').length > 1) {
-                    $(ARAPanel).slideToggle(200, 'swing');
-                    $(AraDrawerIcon).toggleClass('openIcon closedIcon');
-                    $(ARAPanel).toggleClass('openDrawer closedDrawer');
-                }
-
-                $(ARAPin_icon0).css('display', 'inline');
-                $(ARAPin_icon1).css('display', 'none');
+            const isPinned = $(ARAPin).prop('checked');
+            SaveLocalAisu('ARALockOn', isPinned);
+            $(ARAPanel).toggleClass('pinnedOpen', isPinned);
+            $(AraDrawerIcon).toggleClass('drawerPinnedOpen', isPinned);
+            if (!isPinned && $(ARAPanel).hasClass('openDrawer') && $('.openDrawer').length > 1) {
+                doNavbarIconClick.call($('#ara-show-button>.drawer-toggle'));
             }
         });
-    }
 
-
-    let ARALockOn_ = LoadLocalBoolAisu('ARALockOn')
-    $(ARAPin).prop('checked', ARALockOn_);
-    if (ARALockOn_) {
-        console.debug('setting ARAPin class via checkbox state');
-        $(ARAPanel).addClass('pinnedOpen');
+        const isARAPinned = LoadLocalBoolAisu('ARALockOn');
+        $(ARAPin).prop('checked', isARAPinned);
+        $(ARAPanel).toggleClass('pinnedOpen', isARAPinned);
+        // Without it, opening another panel turns this icon off and the panel stays open
+        $(AraDrawerIcon).toggleClass('drawerPinnedOpen', isARAPinned);
     }
 
     //save state of Right nav being open or closed

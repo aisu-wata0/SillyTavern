@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import config_default from '../../public/scripts/ara/config-default.js';
+import { getOverrides, hashSetting, isSavedAsOverrides, listSettings, parseConfigText, toSavedText, withoutOldDefaults } from '../../public/scripts/ara/config-store.js';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const script = read('../../public/script.js');
@@ -42,33 +44,34 @@ test('the game server gets the chat of the group or of the character, and nothin
 
 test('the config comes from the settings, or from the copy in the browser, or is the default', () => {
     const start = (settings, stored = {}) => {
-        const ARA_local = {};
-        const page = load(openai, ['ARA_settingsSetText', 'loadAbsoluteRPGAdventureSettings', 'ARA_configLoad'], {
-            ARA_local, ARA_config_default_txt: 'default', ARA_updateConfigText: text => text,
-            ARA_parse_config_txt: (text) => { if (text === 'broken') throw new Error(text); return { text }; },
-            ARA_configSetUI: () => {}, ARA_configReset: () => {}, saveSettingsDebounced: () => {},
-            ARA_msg_suffix: '', console: { info() {}, error() {} },
+        const overrides = [];
+        const page = load(openai, ['ARA_readSavedConfig', 'ARA_loadSavedConfig', 'loadAbsoluteRPGAdventureSettings'], {
+            ARA_configStore: { load: value => overrides.push(value) }, isSavedAsOverrides, parseConfigText, withoutOldDefaults, getOverrides,
+            ARA_config_default: { url: 'new', a: 1 }, ARA_CONFIG_OLD_DEFAULTS: { a: [hashSetting(0)] }, ARA_SERVER_URL: 'new', ARA_SERVER_URLS_OLD: ['old'],
+            ARA_msg_suffix: '', console: { error() {} },
             localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
         });
         page.loadAbsoluteRPGAdventureSettings(settings);
-        assert.strictEqual(stored['ARA_local.config_text'], ARA_local.config_text);
-        return ARA_local.config.text;
+        assert.strictEqual(overrides.length, 1);
+        return overrides[0];
     };
-    assert.strictEqual(start({ AbsoluteRPGAdventure: 'saved' }, { 'ARA_local.config_text': 'copy' }), 'saved');
-    assert.strictEqual(start({}, { 'ARA_local.config_text': 'copy' }), 'copy');
-    assert.strictEqual(start({}), 'default');
-    assert.strictEqual(start({}, { 'ARA_local.config_text': 'broken' }), 'default');
+    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: toSavedText({ a: 2 }) }, { 'ARA_local.config_text': toSavedText({ a: 3 }) }), { a: 2 });
+    assert.deepStrictEqual(start({}, { 'ARA_local.config_text': toSavedText({ a: 3 }) }), { a: 3 });
+    assert.deepStrictEqual(start({}), {});
+    // The whole config, as older versions saved it
+    const stored = {};
+    const old = '{\n url: "old", // mine\n a: 0, b: 60 * 1000 }';
+    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: old }, stored), { b: 60000 });
+    assert.strictEqual(stored['ARA_local.config_text_old'], old);
+    // Only the changes can have a value that was a default before, the player chose it
+    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: toSavedText({ a: 0 }) }), { a: 0 });
+    const broken = {};
+    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: '{ broken' }, broken), {});
+    assert.strictEqual(broken['ARA_local.config_text_broken'], '{ broken');
 });
 
 test('the regexes of the default config work', () => {
-    const text = openai.match(/const ARA_config_default_txt = ARA_updateConfigText\((".*")\);?\n/)[1];
-    const config = new Function(`return ${new Function(`return ${text}`)()}`)();
-    const regexes = [];
-    const find = (value, key) => {
-        if (typeof value === 'string' && /regex/i.test(key)) regexes.push(value);
-        else if (value && typeof value === 'object') Object.entries(value).forEach(([name, inside]) => find(inside, name));
-    };
-    find(config, '');
+    const regexes = listSettings(config_default).filter(([path]) => /regex$/i.test(path.at(-1))).flatMap(([, value]) => value);
     assert.ok(regexes.length >= 3);
     const matches = (example) => regexes.some(regex => example.match(new RegExp(regex))?.[0] === example);
     for (const example of ['[a note]', '(OOC: hello)', '<instruct>be brief</instruct>']) {
@@ -88,22 +91,6 @@ test('long replies with blacklisted words are accepted from a length that can be
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'a bad one'), true);
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'abc'), true);
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, ''), false);
-});
-
-test('configs saved with the old default are the same as the new one', () => {
-    const start = openai.indexOf('const ARA_SERVER_URL = ');
-    const code = openai.slice(start, openai.indexOf('/** Headers of every request', start));
-    const update = new Function(`${code}\nreturn ARA_updateConfigText;`)();
-    const text = new Function(`return ${openai.match(/const ARA_config_default_txt = ARA_updateConfigText\((".*")\);?\n/)[1]}`)();
-    const right = update(text);
-    assert.strictEqual(update(right), right);
-    const lost = [String.raw`"\\[[\\s\\S]+?\\]"`, String.raw`"\\(OOC:?[\\s\\S]*?\\)"`, String.raw`"<instruct>[\\s\\S]+?</instruct>"`, String.raw`"\\d+"`];
-    const old = lost.reduce((all, regex) => {
-        assert.ok(all.includes(regex), regex);
-        return all.replaceAll(regex, () => regex.replaceAll('\\\\', '\\'));
-    }, right);
-    assert.notStrictEqual(old, right);
-    assert.strictEqual(update(old), right);
 });
 
 test('a summary in parts continues with the next part, each with all of the attempts', async () => {

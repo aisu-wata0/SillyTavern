@@ -1,0 +1,173 @@
+/**
+ * How each setting is shown in the form. The paths are the ones of `config-default.js`, and the names in them have no dots.
+ * A setting that isn't here still appears, in "Others", with the name that it has in the JSON.
+ *
+ * - `help`: short explanation, under the name
+ * - `type`: only when the value doesn't say it. `line` is a text without line breaks, `select` has `options`
+ * - `scale`, `unit`: the value is shown divided by `scale`, e.g. milliseconds as seconds
+ * - `min`, `max`, `step`: of numbers, as they're shown. `step: 1` only accepts whole numbers
+ * - `regex`: each text has to be a regex that works
+ */
+
+const SUMMARY = 'models.default.summary';
+const PROMPT = `${SUMMARY}.prompt`;
+const REVISION = `${PROMPT}.revision`;
+const REGEXES = 'summary.msg_regexes';
+const REMOVED = `${SUMMARY}.cardSections.remove_on_summary`;
+const INJECTION = 'game.injection';
+const seconds = { scale: 1000, unit: 'seconds', min: 1 };
+const tokens = { unit: 'tokens', min: 0, step: 1 };
+const percent = { scale: 0.01, unit: '%', min: 0, max: 90 };
+const efforts = ['low', 'medium', 'high'];
+
+export const SECTIONS = [
+    {
+        title: 'Game server', icon: 'fa-server', fields: {
+            'url': { label: 'Address', type: 'url', help: 'Only change it to use another game server.' },
+            'request_timeout_ms': { label: 'Longest wait for a prompt', ...seconds },
+            'request_result_timeout_ms': { label: 'Longest wait for the results of a reply', ...seconds },
+            'debug': { label: 'Debug', help: 'The server sends everything that it knows, to read it in the console of the browser. The answers are much bigger.' },
+        },
+    },
+    {
+        title: 'Summaries', icon: 'fa-book', fields: {
+            'summary.enabled': { label: 'Summarize what doesn\'t fit', help: 'When the chat is too long for the AI, the oldest messages are replaced by a summary. Without it they\'re only left out.' },
+            'summary.preemptive': { label: 'Make it ahead of time', help: 'After a reply, the summary that your next message needs is made while you write.' },
+            'summary.leeway': { label: 'Turns until the next one', unit: 'turns', min: 1, help: 'More turns mean fewer summaries, but fewer recent messages stay in the prompt.' },
+            'summary.bufferInitial': { label: 'Longest first summary', ...tokens, help: 'A longer one is refused, and asked for again.' },
+            'summary.bufferEstimatePad': { label: 'Growth of each summary', ...tokens, help: 'How much longer the next one can be.' },
+            'summary.retryAttempts': { label: 'Attempts after a failure', min: 0, step: 1 },
+            'summary.retryAttemptDelaySeconds': { label: 'Wait between attempts', unit: 'seconds', min: 0 },
+            'summary.disable_notification_toast': { label: 'Hide the notices of summaries' },
+            'summary.removeResultBlocks': { label: 'Leave the results out', help: 'The blocks with stats aren\'t sent when a summary is made. The sheet already has them.' },
+            'summary.removeAuthorsNote': { label: 'Leave the author\'s notes out' },
+            [`${SUMMARY}.include_card`]: { label: 'Send the card too', help: 'Without it, the summary doesn\'t repeat what the card says.' },
+            'summary.preemptiveUserMsgEstimateLookback': { label: 'Your messages used to guess the next one', unit: 'messages', min: 0, step: 1, help: '0 uses all of them.' },
+        },
+    },
+    {
+        title: 'Review of the results', icon: 'fa-list-check', fields: {
+            'review.always': { label: 'For every card', help: 'After each reply, the AI is asked only for its results. Cards that have their own review always do it.' },
+            'review.prompt': { label: 'What is asked', help: '{text_result_first_line} is the first line of the reply.' },
+            'review.attempts': { label: 'Attempts', min: 1, step: 1 },
+            'review.reasoning_effort': { label: 'Reasoning effort', type: 'select', options: ['minimal', ...efforts] },
+            'review.verbosity': { label: 'Verbosity', type: 'select', options: efforts },
+        },
+    },
+    {
+        title: 'Game and prompt', icon: 'fa-dice-d20', fields: {
+            'results.onlyAssistant': { label: 'Only read the results of the AI', help: 'Results in your own messages don\'t count.' },
+            'results.onlyLast': { label: 'Only the last block of each reply', help: 'When a reply has more than one block of results.' },
+            'results.removeResultBlocks': { label: 'Remove old results from the prompt', help: 'Saves space, but the AI might forget how to write them.' },
+            'results.keepLastResultBlock': { label: 'But keep the last one', help: 'Only matters when the old ones are removed.' },
+            'game.substitutions.cardNameToCharNameOnCard': { label: 'Use the character\'s name in the card', help: 'Instead of the name of the card, like "Sister RPG".' },
+            'game.substitutions.cardNameToCharNameOnChat': { label: 'Use the character\'s name in the chat' },
+            'userName': { label: 'Your name, if there\'s none', type: 'line' },
+        },
+    },
+    {
+        title: 'Voting', icon: 'fa-check-to-slot', fields: {
+            'voting.enabled': { label: 'Let others vote on the choices' },
+            'voting.url': { label: 'Address of the vote server', type: 'url' },
+        },
+    },
+    {
+        title: 'Summaries: refused texts', icon: 'fa-ban', advanced: true, fields: {
+            'models.default.auto_swipe_blacklist_threshold': { label: 'Words that refuse it', min: 0, step: 1, help: 'With this many words of the list, the summary is asked for again. 0 turns it off.' },
+            'models.default.auto_swipe_blacklist': { label: 'Words', regex: true },
+            'models.default.auto_swipe_minimum_length': { label: 'Shortest summary', unit: 'characters', min: 0, step: 1, help: '0 accepts any.' },
+        },
+    },
+    {
+        title: 'Summaries: what the AI is asked', icon: 'fa-comment-dots', advanced: true, fields: {
+            [`${PROMPT}.introduction`]: { label: 'Introduction' },
+            [`${PROMPT}.card_start`]: { label: 'Before the card' },
+            [`${PROMPT}.card_end`]: { label: 'After the card' },
+            [`${PROMPT}.chat_start`]: { label: 'Before the chat' },
+            [`${PROMPT}.chat_end`]: { label: 'After the chat' },
+            [`${PROMPT}.jailbreak`]: { label: 'Instructions' },
+            [`${PROMPT}.shorter`]: { label: 'When the last one was too long', help: '{words} is the limit.' },
+            [`${PROMPT}.assistant_prefill`]: { label: 'Start of the reply', help: 'The AI continues from it.' },
+            [`${PROMPT}.response_prefix`]: { label: 'Put back before the summary', help: 'What the start of the reply already had of it.' },
+            [`${REVISION}.introduction`]: { label: 'Update: introduction', help: 'An update is made from the last summary and the messages after it.' },
+            [`${REVISION}.card_start`]: { label: 'Update: before the card' },
+            [`${REVISION}.card_end`]: { label: 'Update: after the card' },
+            [`${REVISION}.chat_start`]: { label: 'Update: before the chat' },
+            [`${REVISION}.previous_summary_start`]: { label: 'Update: before the last summary' },
+            [`${REVISION}.messages_continuation`]: { label: 'Update: after the last summary' },
+            [`${REVISION}.chat_end`]: { label: 'Update: after the chat' },
+            [`${REVISION}.jailbreak`]: { label: 'Update: instructions' },
+        },
+    },
+    {
+        title: 'Summaries: cleaning', icon: 'fa-broom', advanced: true, fields: {
+            [`${SUMMARY}.summary_intro`]: { label: 'Before the summary, in the prompt' },
+            [`${SUMMARY}.story_continuation`]: { label: 'After the summary, in the prompt' },
+            [`${SUMMARY}.firstLineFilterRegexes`]: { label: 'Removed from the first line', regex: true },
+            [`${SUMMARY}.firstLineFilter`]: { label: 'Titles removed from the first line', help: 'Like "Notes: ...".' },
+            [`${SUMMARY}.lastLineFilter`]: { label: 'Comments removed from the last line' },
+            [`${SUMMARY}.cropAfterMatchRegex`]: { label: 'The summary ends before', help: 'Texts, not regexes. For an AI that goes on writing as you.' },
+            [`${REGEXES}.roles.user.ooc_bracket.regex`]: { label: 'Your messages: [notes]', regex: true },
+            [`${REGEXES}.roles.user.ooc_bracket.substitute`]: { label: '[notes] are replaced by' },
+            [`${REGEXES}.roles.user.ooc_parentheses.regex`]: { label: 'Your messages: (OOC: notes)', regex: true },
+            [`${REGEXES}.roles.user.ooc_parentheses.substitute`]: { label: '(OOC: notes) are replaced by' },
+            [`${REGEXES}.roles.user.xml_instruct.regex`]: { label: 'Your messages: <instruct>', regex: true },
+            [`${REGEXES}.roles.user.xml_instruct.substitute`]: { label: '<instruct> is replaced by' },
+            [`${REGEXES}.roles.assistant.CoT.regex`]: { label: 'Replies: thinking and reviews', regex: true },
+            [`${REGEXES}.roles.assistant.CoT.substitute`]: { label: 'Thinking is replaced by' },
+            [`${REGEXES}.default.regex_flags`]: { label: 'Flags of these regexes', type: 'line' },
+            [`${REGEXES}.default.squash_if_msg_empty`]: { label: 'Leave out messages that end up empty' },
+            [`${REGEXES}.default.require_groups_start_and_end_to_match`]: { label: 'The groups "start" and "end" have to be the same' },
+            [`${REMOVED}.paragraph_thinking.regexStart`]: { label: 'Card: start of the thinking rules', regex: true, help: 'This part of the card isn\'t sent when a summary is made.' },
+            [`${REMOVED}.paragraph_thinking.regexEnd`]: { label: 'Card: end of the thinking rules', regex: true },
+            [`${REMOVED}.context.regexStart`]: { label: 'Card: start of the circumstances', regex: true },
+            [`${REMOVED}.context.regexEnd`]: { label: 'Card: end of the circumstances', regex: true },
+        },
+    },
+    {
+        title: 'Where the sheet goes', icon: 'fa-syringe', advanced: true, fields: {
+            [`${INJECTION}.format_user`]: { label: 'Your last message', help: '{statJailbreak} is the sheet, {cardJailbreaks} the instructions of the card, and {original} the message.' },
+            [`${INJECTION}.format_system`]: { label: 'The last system message' },
+            [`${INJECTION}.skip_user`]: { label: 'Don\'t change your message' },
+            [`${INJECTION}.skip_system`]: { label: 'Don\'t change the system message' },
+            [`${INJECTION}.inject_before_if_exist`]: { label: 'Before this text, if it\'s there', regex: true, help: 'In the system message. It replaces the format above.' },
+            [`${INJECTION}.inject_before_if_exist_regex_flags`]: { label: 'Flags of that text', type: 'line' },
+            [`${INJECTION}.cardJailbreaksJoin`]: { label: 'Between the instructions of the card' },
+            [`${INJECTION}.removeDuplicatesFromTavern`]: { label: 'Skip instructions that SillyTavern already has' },
+            [`${INJECTION}.removeDuplicatesFromTavernByLine`]: { label: 'Compare them line by line', help: 'Not recommended with short lines.' },
+        },
+    },
+    {
+        title: 'Size of the prompt', icon: 'fa-ruler', advanced: true, fields: {
+            'tokenCountMargin': { label: 'Margin', ...percent, help: 'Part of the context that is left empty, in case the count is wrong.' },
+            'tokenCountMarginEstimated': { label: 'Extra margin for estimated counts', ...percent, help: 'For models that don\'t publish how they count.' },
+            'attachmentTokens.image': { label: 'Space for each image', ...tokens },
+            'attachmentTokens.audio': { label: 'Space for each audio', ...tokens },
+            'attachmentTokens.video': { label: 'Space for each video', ...tokens },
+            'attachmentTokens.other': { label: 'Space for other files', ...tokens },
+            'models.default.message_overhead': { label: 'Counted with each message', type: 'line' },
+        },
+    },
+    {
+        title: 'Cards', icon: 'fa-code', advanced: true, fields: {
+            're_game_pattern': { label: 'Where the game is in the card', regex: true },
+            'game.mechanics.stats.quests.filteredNames': { label: 'Names that aren\'t quests', regex: true },
+        },
+    },
+];
+
+/** Settings that nothing reads yet. They're only shown if the player changed them */
+export const UNUSED = [
+    're_config_pattern',
+    'models.default.user',
+    'models.default.assistant',
+    'models.put_your_model_name_here',
+    'game.mechanics.stats.quests.questAgeThreshold',
+    'game.mechanics.stats.quests.questCountLimit',
+    'game.mechanics_config_overwrite.number',
+    'game.mechanics_config_overwrite.string',
+    'game.mechanics_config_overwrite.list',
+    'game.sheet.style',
+    'summary.msg_regexes.roles.system',
+    'summary.msg_regexes.all',
+];

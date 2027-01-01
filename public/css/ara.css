@@ -1,0 +1,300 @@
+/* Panel of Absolute RPG Adventure, see scripts/ara */
+
+#ara-panel {
+    overflow-y: auto;
+    padding: 20px 8px 8px;
+}
+
+#ara-panel [hidden] {
+    display: none !important;
+}
+
+#ara-panel h3,
+#ara-panel h4 {
+    margin: 0;
+}
+
+.ara-header,
+.ara-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.ara-toolbar {
+    margin: 5px 0;
+}
+
+.ara-header {
+    flex-wrap: nowrap;
+}
+
+.ara-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.ara-login {
+    min-width: 0;
+}
+
+#ara-panel .ara-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+    font-family: inherit;
+    font-size: inherit;
+    color: var(--SmartThemeBodyColor);
+}
+
+#ara-panel .ara-disabled {
+    opacity: 0.4;
+    cursor: default;
+    filter: none;
+}
+
+#ara-panel .ara-pressed {
+    border-color: var(--SmartThemeQuoteColor);
+}
+
+#ARA-server i {
+    font-size: 0.7em;
+    opacity: 0.5;
+}
+
+#ARA-server[data-state="online"] i {
+    color: #4caf50;
+    opacity: 1;
+}
+
+#ARA-server[data-state="offline"] i {
+    color: #e5534b;
+    opacity: 1;
+}
+
+.ara-tabs {
+    display: flex;
+    margin: 8px 0;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+}
+
+.ara-tabs [role="tab"] {
+    flex: 1;
+    padding: 6px 4px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--SmartThemeBodyColor);
+    font: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+}
+
+.ara-tabs [role="tab"]:hover {
+    opacity: 0.9;
+}
+
+.ara-tabs [role="tab"][aria-selected="true"] {
+    border-bottom-color: var(--SmartThemeQuoteColor);
+    opacity: 1;
+}
+
+.ara-tabs [role="tab"]:focus-visible,
+#ARA-config :focus-visible {
+    outline: 1px solid var(--interactable-outline-color);
+}
+
+/* These only have the focus so Ctrl+Z works */
+#ARA-config:focus,
+.ara-setting:focus {
+    outline: none;
+}
+
+.ara-empty {
+    padding: 2em 1em;
+    text-align: center;
+    opacity: 0.7;
+}
+
+#ARA-sheet:not(:empty) + .ara-empty,
+#ara-panel.ara-has-summary #ARA-summary + .ara-empty,
+#ara-panel:not(.ara-has-summary) #ARA-summary {
+    display: none;
+}
+
+#ARA-summary select {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+}
+
+#ARA-summary_text {
+    min-height: 12em;
+}
+
+.ara-help,
+.ara-status,
+.ara-json-info {
+    display: block;
+    opacity: 0.7;
+}
+
+.ara-error:not(:empty) {
+    display: block;
+    color: #ff8a80;
+    opacity: 1;
+}
+
+.ara-toolbar-main {
+    position: sticky;
+    z-index: 1;
+    top: -20px;
+    margin: 0;
+    padding: 5px 0;
+    background-color: var(--SmartThemeBlurTintColor);
+}
+
+.ara-status {
+    flex: 1 1 100%;
+    min-height: 1.3em;
+}
+
+.ara-toolbar input[type="search"] {
+    flex: 1;
+    width: auto;
+    min-width: 8em;
+    margin: 0;
+}
+
+.ara-form > h4 {
+    margin: 12px 0 4px;
+    opacity: 0.7;
+}
+
+.ara-section {
+    margin: 5px 0;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    background-color: var(--black30a);
+}
+
+.ara-section > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ara-section > summary::after {
+    content: "\f078";
+    margin-left: auto;
+    font-family: "Font Awesome 6 Free";
+    font-size: 0.75em;
+    font-weight: 900;
+}
+
+.ara-section[open] > summary::after {
+    content: "\f077";
+}
+
+.ara-count:not(:empty) {
+    padding: 0 7px;
+    border-radius: 1em;
+    background-color: var(--SmartThemeQuoteColor);
+    color: #000;
+    font-size: 0.8em;
+}
+
+.ara-section-body {
+    padding: 0 10px 8px;
+}
+
+.ara-setting {
+    padding: 6px 0 6px 8px;
+    border-left: 2px solid transparent;
+}
+
+.ara-setting.ara-changed {
+    border-left-color: var(--SmartThemeQuoteColor);
+}
+
+.ara-setting-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 1.9em;
+}
+
+.ara-setting-head label {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ara-setting-head input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+#ara-panel .ara-reset {
+    padding: 3px 6px;
+    color: var(--SmartThemeQuoteColor);
+}
+
+.ara-flash {
+    animation: ara-flash 1.2s ease-out;
+}
+
+@keyframes ara-flash {
+    from {
+        background-color: var(--white30a);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ara-flash {
+        animation: none;
+    }
+}
+
+.ara-number {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ara-number input {
+    width: 8em;
+    margin: 0;
+}
+
+.ara-setting .text_pole {
+    margin: 2px 0;
+}
+
+textarea.ara-text {
+    field-sizing: content;
+    max-height: 24em;
+    resize: vertical;
+}
+
+.ara-list-row {
+    display: flex;
+    align-items: start;
+    gap: 4px;
+}
+
+textarea.ara-json {
+    height: 50vh;
+    font-family: var(--monoFontFamily);
+    font-size: 0.85em;
+    white-space: pre;
+    resize: vertical;
+}

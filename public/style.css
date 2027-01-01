@@ -6003,10 +6003,6 @@ body:not(.movingUI) .drawer-content.maximized {
     border-top: 3px dotted var(--SmartThemeQuoteColor) !important;
 }
 
-#ara-panel {
-    overflow-y: auto;
-}
-
 
 .icon-svg {
     /* Takes on the color of the surrounding text */

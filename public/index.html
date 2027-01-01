@@ -43,6 +43,7 @@
     <link rel="stylesheet" type="text/css" href="css/select2-overrides.css">
     <link rel="stylesheet" type="text/css" href="css/mobile-styles.css">
     <link rel="stylesheet" type="text/css" href="css/macros.css">
+    <link rel="stylesheet" type="text/css" href="css/ara.css">
     <link rel="stylesheet" type="text/css" href="css/user.css">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <!-- Scripts are loaded at the end of the body to improve page load speed -->
@@ -6010,138 +6011,85 @@
         <!-- START ARPG panel -->
         <div id="ara-show-button" class="drawer">
             <div class="drawer-toggle drawer-header">
-                <div id="AraDrawerIcon" class="drawer-icon fa-solid fa-gamepad closedIcon" title="ARPG Status Sheet & Summary & Config"></div>
+                <div id="AraDrawerIcon" class="drawer-icon fa-solid fa-gamepad closedIcon" title="Absolute RPG Adventure: sheet, summary and settings"></div>
             </div>
 
             <nav id="ara-panel" class="drawer-content fillRight closedDrawer">
                 <div id="ara-panelheader" class="fa-solid fa-grip drag-grabber"></div>
 
-                <div style="
-                    display: flex;
-                    align-items: baseline;
-                ">
-                    <div id="ARA_button_panel_pin_div" title="Locked = ARA panel will stay open">
+                <div class="ara-header">
+                    <div id="ARA_button_panel_pin_div" title="Locked = the RPG panel will stay open">
                         <input type="checkbox" id="ARA_button_panel_pin">
                         <label for="ARA_button_panel_pin">
-                            <i class="unchecked fa-solid fa-unlock "></i>
-                            <i class="checked fa-solid fa-lock "></i>
+                            <i class="unchecked fa-solid fa-unlock right_menu_button"></i>
+                            <i class="checked fa-solid fa-lock right_menu_button"></i>
                         </label>
                     </div>
-                    <h4>
-                        | Absolute RPG Adventure |
-                    </h4>
-                    <label for="absoluteRPGAdventure">
+                    <label class="checkbox_label ara-title" for="absoluteRPGAdventure" title="Turns the RPG on or off. Your messages only go through the game server when it's on">
                         <input id="absoluteRPGAdventure" type="checkbox" />
+                        <h3>Absolute RPG Adventure</h3>
                     </label>
-
-                    <label for="absoluteRPGAdventureToken">| Logged in:</label>
-                    <a id="ARAauthURI">
-                        <div id="absoluteRPGAdventureLoggedIn" class="menu_button whitespacenowrap">No!</div>
-                    </a>
                 </div>
 
-                <div style="display: flex;">
-                    <div id="ARA_button_capture" class="menu_button whitespacenowrap" title="Downloads the whole prompt of the last reply, what the AI wrote, and the stats before and after it. To find out why the AI or the game got something wrong. It has no keys or login, but it has the card and the story.">
-                        <i class="fa-lg fa-solid fa-bug"></i>
-                        &nbsp;
+                <div class="ara-toolbar">
+                    <a id="ARAauthURI" class="ara-login">
+                        <div id="absoluteRPGAdventureLoggedIn" class="menu_button ara-button">Log in with Discord</div>
+                    </a>
+                    <button id="ARA-server" type="button" class="menu_button ara-button" data-state="unknown" title="Click to check the game server">
+                        <i class="fa-solid fa-circle"></i>
+                        <span id="ARA-server-text">Server</span>
+                    </button>
+                    <div id="ARA_button_capture" class="menu_button ara-button" title="Downloads the whole prompt of the last reply, what the AI wrote, and the stats before and after it. To find out why the AI or the game got something wrong. It has no keys or login, but it has the card and the story.">
+                        <i class="fa-solid fa-bug"></i>
                         <span>Capture prompt for debugging</span>
                     </div>
                 </div>
 
-                <hr>
-
-                <div id="ARA-config" class="width100p" style="background-color: rgba(0,0,0,0.2); border-radius: 1em;">
-                    <div class="ARA-drawer_toggler" style=" display: inline-flex; align-items: center;">
-                        <h3 style="margin-top: auto; margin-bottom: auto;">Config</h3>
-                        &nbsp;
-                        <i class="fa-solid inline-drawer-icon down fa-circle-chevron-down" style="display: inline-block;"></i>
-                        <i class="fa-solid inline-drawer-icon up fa-circle-chevron-up" style="display: none;"></i>
-                    </div>
-
-                    <div style="display: none;">
-                        <div  style="display: flex;">
-                            <div id="ARA_button_config_reset" class="menu_button whitespacenowrap">
-                                <div>
-                                    <i class="fa-lg fa-solid fa-repeat"></i>
-                                </div>
-                                &nbsp;
-                                <span id="ARA_button_config_reset_text">Reset to default</span>
-                            </div>
-                            <div id="ARA_button_config_restore" class="menu_button whitespacenowrap">
-                                <div>
-                                    <i class="fa-lg fa-solid fa-repeat"></i>
-                                </div>
-                                &nbsp;
-                                <span id="ARA_button_config_restore_text">Reset to last saved</span>
-                            </div>
-                        </div>
-                        <small> (Confirm after any of these!)</small>
-                        <div id="ARA-config_text" contenteditable="true"></div>
-                        
-                        <div  style="display: flex;">
-                            <div id="ARA_config_send" style="display: flex;" class="menu_button whitespacenowrap">
-                                <i class="fa-solid fa-feather-pointed" title="Send config" style="display: flex;"></i>
-                                <div id="ARA_config_waiting" style="display: none;"><i title="Waiting" class="fa-solid fa-hourglass-half"></i></div>
-                                &nbsp;
-                                <span id="ARA_button_config_confirm"> Confirm config</span><span id="ARA_button_config_error"></span>
-                            </div>
-                            <small>(the above is resizable)</small>
-                        </div>
-                    </div>
+                <div class="ara-tabs" role="tablist">
+                    <button type="button" role="tab" data-tab="sheet" aria-controls="ARA-tab-sheet" aria-selected="true"><i class="fa-solid fa-scroll"></i> Sheet</button>
+                    <button type="button" role="tab" data-tab="summary" aria-controls="ARA-tab-summary" aria-selected="false"><i class="fa-solid fa-book"></i> Summary</button>
+                    <button type="button" role="tab" data-tab="settings" aria-controls="ARA-tab-settings" aria-selected="false"><i class="fa-solid fa-sliders"></i> Settings</button>
                 </div>
 
-                <div class="ARA-between" style="height: 0.8em;"></div>
+                <div id="ARA-tab-sheet" role="tabpanel">
+                    <div id="ARA-sheet"></div>
+                    <div class="ara-empty">The character sheet appears here after you send a message to a card with a game.</div>
+                </div>
 
-                <div id="ARA-summary" class="width100p"  style="background-color: rgba(0,0,0,0.2); border-radius: 1em;">
-                    <div class="ARA-drawer_toggler" style=" display: inline-flex; align-items: center;">
-                        <h3 style="margin-top: auto; margin-bottom: auto;">Summary</h3>
-                        &nbsp;
-                        <i class="fa-solid inline-drawer-icon down fa-circle-chevron-down" style="display: inline-block;"></i>
-                        <i class="fa-solid inline-drawer-icon up fa-circle-chevron-up" style="display: none;"></i>
-                    </div>
-
-                    <div style="display: none;">
-                        <div style="
-                            display: inline-flex;
-                            align-items: baseline;
-                        ">
-                            <select id="ARA-summary-chat_id-select" style="width: auto; max-width: 40%;">
-                            </select>
-
-                            <select id="ARA-summary-idxEndGlobal-select" style="width: auto;">
-                            </select>
-
+                <div id="ARA-tab-summary" role="tabpanel" hidden>
+                    <div id="ARA-summary">
+                        <div class="ara-toolbar">
+                            <label for="ARA-summary-chat_id-select">Chat</label>
+                            <select id="ARA-summary-chat_id-select" class="text_pole"></select>
+                        </div>
+                        <div class="ara-toolbar">
+                            <label for="ARA-summary-idxEndGlobal-select" title="How many messages, from the start of the chat, the summary covers">Messages covered</label>
+                            <select id="ARA-summary-idxEndGlobal-select" class="text_pole"></select>
                             <div id="ARA-summary-idxEndGlobal_last"></div>
-                            <h4 id="ARA-summary_title" style="margin-left: 0.4em;"></h4>
-
-                            <div id="ARA-summary_title_button" style="display: none;" class="menu_button whitespacenowrap">Cancel</div>
                         </div>
+                        <h4 id="ARA-summary_title"></h4>
 
-                        <div id="ARA_button_summary_regenerate" title="Regenerate summary" class="menu_button whitespacenowrap">
-                            <i class="fa-lg fa-solid fa-repeat"></i>
-                            <span id="ARA_button_summary_regenerate_text">Regenerate summary</span>
-                        </div>
+                        <textarea id="ARA-summary_text" class="text_pole ara-text" aria-label="Summary"></textarea>
 
-                        <textarea id="ARA-summary_text" style="height: 6em;"></textarea>
-
-                        <div style="display: flex;" title="Preemptive summary means you generate one summary ahead, so the second to last summary is the one used in swipes, so don't forget to edit that one.">
-                            <div id="ARA_summary_send" class="menu_button whitespacenowrap">
-                                <i class="fa-solid fa-feather-pointed" title="Send summary" style="display: flex;"></i>
-                                <i title="Waiting" class="fa-solid fa-hourglass-half" id="ARA_summary_waiting" style="display: none;"></i>
-                                &nbsp;
-                                Set summary
+                        <div class="ara-toolbar">
+                            <div id="ARA_summary_send" class="menu_button ara-button" title="Use the text above as the summary. Saving it empty deletes it">
+                                <i class="fa-solid fa-floppy-disk"></i>
+                                <span>Save summary</span>
                             </div>
-                            <small>(resizable) (used on next swipe and way later, careful with preemptive, hover mouse)</small>
+                            <i title="Waiting" class="fa-solid fa-hourglass-half" id="ARA_summary_waiting" style="display: none;"></i>
+                            <div id="ARA_button_summary_regenerate" title="The AI writes this summary again" class="menu_button ara-button">
+                                <i class="fa-solid fa-repeat"></i>
+                                <span id="ARA_button_summary_regenerate_text">Write again</span>
+                            </div>
+                            <div id="ARA-summary_title_button" style="display: none;" class="menu_button ara-button">Cancel</div>
                         </div>
+                        <small class="ara-help">A change is used from the next message or swipe on. When summaries are made ahead of time, the last one is for your next message, and swipes use the one before it.</small>
                     </div>
+                    <div class="ara-empty">There are no summaries of this chat yet. They're made when the chat is too long for the AI, if they're on in Settings.</div>
                 </div>
 
-                <br/>
-                <div>
-                    <div class="flex-container">
-                        <div id="ARA-sheet" class="width100p">
-                        </div>
-                    </div>
+                <div id="ARA-tab-settings" role="tabpanel" hidden>
+                    <div id="ARA-config"></div>
                 </div>
             </nav>
         </div>
