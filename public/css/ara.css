@@ -7,6 +7,12 @@
     padding: 12px 0 0;
 }
 
+/* On a phone, 100% is the height of the top bar */
+#ara-panel.openDrawer {
+    height: calc(100vh - var(--topBarBlockSize));
+    height: calc(100dvh - var(--topBarBlockSize));
+}
+
 #ara-panel.closedDrawer {
     display: none;
 }
