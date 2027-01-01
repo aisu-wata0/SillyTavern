@@ -102,6 +102,28 @@ export async function summariesWait(signal) {
 
 // # Making one
 
+/** What the AI wrote and the server didn't get, `{ key, text }`. It's sent again, asking the AI for it again would cost the same twice */
+let unsent = null;
+const unsentGetKey = ({ chat_id, summary: { idxEndGlobal, messagesHash } }) => JSON.stringify([chat_id, idxEndGlobal, messagesHash]);
+
+/** Gives the server the text of the AI. Only a text that the server refuses is written again */
+async function summaryWriteAndSend(request, options) {
+    const key = unsentGetKey(request);
+    if (unsent?.key !== key) {
+        unsent = { key, text: await summaryWrite(request, options.signal) };
+    }
+    try {
+        const data = await summarySend(request, unsent.text, options);
+        unsent = null;
+        return data;
+    } catch (error) {
+        if (error instanceof SummaryError) {
+            unsent = null;
+        }
+        throw error;
+    }
+}
+
 /** What the AI has to be asked. The server only sends it with a new request, for the saved ones it has to be asked for */
 async function summaryBodyGet({ chat_id, summary }, signal) {
     if (summary.body) {
@@ -172,7 +194,7 @@ async function summaryMake(request, { isAhead = false, signal }) {
     while (true) {
         requestShow();
         try {
-            return await summarySend(request, await summaryWrite(request, signal), { isAhead, signal });
+            return await summaryWriteAndSend(request, { isAhead, signal });
         } catch (error) {
             if (!signal.aborted && error.isPart) {
                 progressShow('info', 'The story is long, so it\'s summarized in parts. Writing the next one', request.chat_id);

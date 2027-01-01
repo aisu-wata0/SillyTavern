@@ -63,6 +63,20 @@ test('the text of the AI is given to the server, and its answer has the prompt',
     assert.deepEqual([seen.view.shown.idx, seen.view.shown.summary.summary, seen.view.busy, seen.view.problem], [4, 'It happened', null, null]);
 });
 
+test('a text that the server did not get is sent again, without asking the AI for it', async () => {
+    const offline = () => new ServerError('The game server doesn\'t answer', 0);
+    const again = await start({ ai: ['It happened'], server: [offline(), good(4, 'It happened')] });
+    await again.summaryMakeForPrompt(requestCreate(4));
+    assert.deepEqual([again.seen.asked.length, again.seen.sent.map(({ summary_text }) => summary_text)], [1, ['It happened', 'It happened']]);
+
+    // Also in the next message of the player
+    const later = await start({ ai: ['It happened', 'Other'], server: [offline(), good(4, 'It happened'), good(8, 'Other')], config: { retryAttempts: 0 } });
+    await assert.rejects(later.summaryMakeForPrompt(requestCreate(4)));
+    await later.summaryMakeForPrompt(requestCreate(4));
+    await later.summaryMakeForPrompt(requestCreate(8));
+    assert.deepEqual([later.seen.asked.length, later.seen.sent.map(({ summary_text }) => summary_text)], [2, ['It happened', 'It happened', 'Other']]);
+});
+
 test('it tries again as many times as the setting says, after the first one', async () => {
     const shorter = requestCreate(4, { messages: ['shorter'] });
     const { summaryMakeForPrompt, seen } = await start({ ai: ['long', new AiError('overloaded'), 'ok'], server: [refused('too long', { summary_request: shorter }), good(4, 'ok')] });
