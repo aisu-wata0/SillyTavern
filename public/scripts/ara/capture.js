@@ -40,7 +40,8 @@ export function captureStart({ type, chat_id, started, generate_data }) {
     return {
         chat_id,
         type: type ?? 'normal',
-        started: new Date(started).toISOString(),
+        // SillyTavern can have a wrong date here, and the reply can't depend on it
+        started: new Date(Number.isNaN(Number(started)) ? Date.now() : started).toISOString(),
         sillyTavern: displayVersion,
         prompt: { generate_data: requestPick(generate_data), config },
         secrets: secretsFind(generate_data, [loginGet()?.accessToken]),

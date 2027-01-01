@@ -320,7 +320,11 @@ const PRESET = 'Sure, here it is:';
 const START = 'The goblin';
 /** The ways that SillyTavern has of sending a prefill in "continue" */
 const WAYS = {
-    nudge: { chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: START }, { role: 'system', content: 'Continue' }, { role: 'assistant', content: PRESET }], clean: ['I attack', START, 'Continue'] },
+    nudge: {
+        page: { oai_settings: { prompts: [{ role: 'assistant', content: PRESET }] } },
+        chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: PRESET }, { role: 'assistant', content: START }, { role: 'system', content: 'Continue' }],
+        clean: ['I attack', START, 'Continue'], used: ['I attack', START, 'Continue', PRESET],
+    },
     last: { page: { oai_settings: { continue_prefill: true, prompts: [{ role: 'assistant', content: PRESET }] } }, chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: PRESET }, { role: 'assistant', content: START }], clean: ['I attack', START] },
     claude: { page: { oai_settings: { continue_prefill: true, assistant_prefill: PRESET } }, chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: `${PRESET}\n\n${START}` }], clean: ['I attack', START] },
     'claude with nudge': { data: { assistant_prefill: PRESET }, chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: START }, { role: 'system', content: 'Continue' }], clean: ['I attack', START, 'Continue'] },
@@ -329,9 +333,9 @@ const continued = (way, page) => runBoth({ type: 'continue', shown: START, ai: [
 const contents = ({ messages }) => messages.map(({ content }) => content);
 
 test('in "continue", the prefill goes to the AI as it was or not at all, and never to the game server', async () => {
-    for (const [way, { chat, clean, data }] of Object.entries(WAYS)) {
+    for (const [way, { chat, clean, data, used: expected }] of Object.entries(WAYS)) {
         const used = await continued(way, { continuePrefill: 'use' });
-        assert.deepStrictEqual(contents(used.sent[0]), chat.map(({ content }) => content), way);
+        assert.deepStrictEqual(contents(used.sent[0]), expected ?? chat.map(({ content }) => content), way);
         assert.strictEqual(used.sent[0].assistant_prefill, data?.assistant_prefill, way);
         const skipped = await continued(way, { continuePrefill: 'skip' });
         assert.deepStrictEqual(contents(skipped.sent[0]), clean, way);
@@ -360,7 +364,7 @@ test('the player is asked about the prefill in "continue", only if there is one'
     };
     const parts = [];
     const dom = { 'ara/dom.js': { make: (tag, options) => { const element = { tag, ...options, addEventListener(name, listener) { this[name] = listener; } }; parts.push(element); return element; } } };
-    const ask = async (way, answer) => await run({ stream: true, type: 'continue', shown: START, ai: ['falls.'], ...WAYS[way], page: { fakes: dom, Popup: popupCreate(answer) } });
+    const ask = async (way, answer) => await run({ stream: true, type: 'continue', shown: START, ai: ['falls.'], ...WAYS[way], page: { ...WAYS[way].page, fakes: dom, Popup: popupCreate(answer) } });
     const last = (tag) => parts.findLast(part => part.tag === tag);
 
     const used = await ask('nudge', (_popup, resolve) => resolve(1));
@@ -374,7 +378,7 @@ test('the player is asked about the prefill in "continue", only if there is one'
     assert.deepStrictEqual([opened.sent.length, opened.failed, opened.opened], [0, STOP, [['ui', 'continuePrefill']]]);
 
     const count = popups.length;
-    await run({ stream: true, type: 'continue', shown: START, ai: ['falls.'], chat: WAYS.nudge.chat.slice(0, -1), page: { Popup: popupCreate(() => assert.fail()) } });
+    await run({ stream: true, type: 'continue', shown: START, ai: ['falls.'], chat: WAYS.nudge.chat.toSpliced(1, 1), page: { ...WAYS.nudge.page, Popup: popupCreate(() => assert.fail()) } });
     await run({ stream: true, page: { Popup: popupCreate(() => assert.fail()) } });
     assert.strictEqual(popups.length, count);
 });
@@ -542,6 +546,11 @@ test('the review step is in the capture, with each of its answers', async () => 
         assert.deepStrictEqual([file.reply.raw, file.reply.review.raw], [REPLY, ['No block here', RESULTS]]);
         assert.strictEqual(file.reply.review.request.messages.at(-1).content, 'Write the results');
     }
+});
+
+test('a wrong date of SillyTavern does not stop the reply', async () => {
+    const { text, errors } = await runBoth({ page: { script: { generation_started: new Date(NaN) } } });
+    assert.deepStrictEqual([text, errors], [CORRECTED, []]);
 });
 
 test('without the prompt of this reply nothing is downloaded, never the one of another reply or chat', async () => {

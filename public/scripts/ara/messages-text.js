@@ -44,10 +44,10 @@ function prefillMoveToEnd(messages, prefill) {
 }
 
 /**
- * In "continue", takes the prefill out of the request, so the game server doesn't read it as a message of the story. SillyTavern has three ways:
- * - With the message that asks to continue (`hasNudge`), the prefill of the preset is the last message, after it.
- * - Without it the message that continues is the last one, and the prefill is before it.
- * - For Claude it has another prefill, that isn't a message. Without the message that asks, it's in the start of the one that continues.
+ * In "continue", takes the prefill out of the request, so the game server doesn't read it as a message of the story.
+ * - The one of the preset is before the message that continues, because SillyTavern moves that one to the end. If it's used, it's the last one
+ *   again when a message asks to continue (`hasNudge`). Without it the AI goes on with the last message, so it stays before.
+ * - For Claude there's another one, that isn't a message. Without the message that asks, it's in the start of the one that continues.
  * @param {object} generate_data
  * @param {object} options
  * @param {string?} options.shown The message that continues, as in the chat
@@ -61,7 +61,7 @@ export function continuePrefillTake(generate_data, { shown, hasNudge, texts, ofC
     const { messages, assistant_prefill } = generate_data;
     const last = messages.at(-1);
     const isSame = (text, other) => isText(text) && isText(other) && text.trim() === other.trim();
-    let taken = { ...generate_data };
+    const taken = { ...generate_data };
     let prefill = null;
     const found = [];
     const adds = [];
@@ -70,18 +70,17 @@ export function continuePrefillTake(generate_data, { shown, hasNudge, texts, ofC
         found.push(assistant_prefill);
         adds.push(data => ({ ...data, assistant_prefill }));
     }
-    if (hasNudge && last?.role === 'assistant' && isText(last.content) && messages.at(-2)?.role === 'system' && !isSame(last.content, shown)) {
-        prefill = last;
-        taken.messages = messages.slice(0, -1);
-        adds.push(data => ({ ...data, messages: [...data.messages, last] }));
-    } else if (!hasNudge && last) {
-        const at = messages.findLastIndex(({ role, content }, i) => i < messages.length - 1 && i >= messages.length - 4 && role === 'assistant' && texts.some(text => isSame(content, text)));
+    // Other instructions of the preset have this role too, before the last message of the player
+    const isContinued = ({ content }) => isSame(content, shown);
+    const player = messages.findLastIndex(message => message.role === 'user' && !isContinued(message));
+    const at = messages.findLastIndex((message, i) => i > player && message.role === 'assistant' && !isContinued(message) && texts.some(text => isSame(message.content, text)));
+    if (at >= 0) {
+        prefill = messages[at];
+        taken.messages = messages.toSpliced(at, 1);
+        adds.push(data => ({ ...data, messages: hasNudge ? [...data.messages, prefill] : data.messages.toSpliced(-1, 0, prefill) }));
+    }
+    if (!hasNudge && last) {
         const start = `${ofClaude}\n\n`;
-        if (at > 0) {
-            prefill = messages[at];
-            taken.messages = messages.toSpliced(at, 1);
-            adds.push(data => ({ ...data, messages: data.messages.toSpliced(-1, 0, messages[at]) }));
-        }
         if (ofClaude && last.role === 'assistant' && isText(last.content) && last.content.startsWith(start) && !shown?.startsWith(start)) {
             found.push(ofClaude);
             taken.messages = [...taken.messages.slice(0, -1), { ...last, content: last.content.slice(start.length) }];

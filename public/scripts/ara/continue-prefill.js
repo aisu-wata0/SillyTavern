@@ -25,7 +25,7 @@ async function prefillAsk(text, signal) {
     const link = make('a', { href: '#', textContent: 'Open this setting', title: 'Stops this "continue", and opens the setting in the RPG panel' });
     const content = make('div', { className: 'ara-prefill-question' },
         make('h3', { textContent: 'Use the prefill to continue?' }),
-        make('p', { textContent: 'The AI goes on after the last thing that it reads. With the prefill, that\'s this text and not the end of the message:' }),
+        make('p', { textContent: 'Your preset starts the replies of the AI with this text. In "continue", the message already has a start:' }),
         make('blockquote', { textContent: text.length > SHOWN_MAX ? `${text.slice(0, SHOWN_MAX)}…` : text }),
         make('label', { className: 'checkbox_label' }, check, make('span', { textContent: 'Do not ask again' })),
         link);

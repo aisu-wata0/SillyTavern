@@ -4411,7 +4411,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         const prevStarted = lastMessage.gen_started;
 
         if (prevFinished && prevStarted) {
-            const timePassed = Number(prevFinished) - Number(prevStarted);
+            // In a chat that was loaded from its file, they're texts
+            const timePassed = Number(new Date(prevFinished)) - Number(new Date(prevStarted));
             generation_started = new Date(Date.now() - timePassed);
             lastMessage.gen_started = generation_started;
         }

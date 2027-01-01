@@ -157,6 +157,8 @@ test('the address of a login has the state, and 127.0.0.1 starts it in localhost
     assert.deepStrictEqual([url.searchParams.get('state'), url.searchParams.get('redirect_uri')], [values['ARA_local.loginState'], 'http://localhost:8000']);
     globalThis.window.location.hostname = '127.0.0.1';
     assert.strictEqual(loginGetUrl(), `http://localhost:8000/${LOGIN_START}`);
+    await loginOpen({ hash: LOGIN_START });
+    assert.strictEqual(globalThis.window.location.href, 'discord');
 });
 
 test('an old login is deleted, also if the page was open when it expired', async () => {
