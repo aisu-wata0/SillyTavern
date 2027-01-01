@@ -90,7 +90,7 @@
     padding: 6px 8px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 8px;
-    background-color: var(--black30a);
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
 }
 
 .ara-details > div {
@@ -252,11 +252,11 @@
 }
 
 .ara-plus {
-    color: #66bb6a;
+    color: color-mix(in srgb, #4caf50 75%, var(--SmartThemeBodyColor));
 }
 
 .ara-minus {
-    color: #ef7a73;
+    color: color-mix(in srgb, #ef5f57 75%, var(--SmartThemeBodyColor));
 }
 
 .ara-new {
@@ -404,7 +404,7 @@
     margin: 5px 0;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 8px;
-    background-color: var(--black30a);
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
 }
 
 .ara-section > summary {
@@ -478,7 +478,7 @@
 
 @keyframes ara-flash {
     from {
-        background-color: var(--white30a);
+        background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
     }
 }
 
@@ -586,7 +586,7 @@ textarea.ara-json {
     overflow: hidden;
     height: 4px;
     border-radius: 2px;
-    background-color: var(--white30a);
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
 }
 
 .ara-bar > span {
@@ -618,7 +618,7 @@ textarea.ara-json {
     padding: 8px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 8px;
-    background-color: var(--black30a);
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
 }
 
 .ara-tool h4 {
