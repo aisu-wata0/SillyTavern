@@ -86,6 +86,7 @@ import { SlashCommand } from './slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument } from './slash-commands/SlashCommandArgument.js';
 import { renderTemplateAsync } from './templates.js';
 import { SlashCommandEnumValue } from './slash-commands/SlashCommandEnumValue.js';
+import { UNSET_VALUE, writeExtensionField } from './extensions.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { t } from './i18n.js';
 import { ToolManager } from './tool-calling.js';
@@ -93,7 +94,9 @@ import { accountStorage } from './util/AccountStorage.js';
 import ARA_CONFIG_DEFAULT from './ara/config-default.js';
 import ARA_CONFIG_OLD_DEFAULTS from './ara/config-old-defaults.js';
 import { createConfigStore, getOverrides, isSavedAsOverrides, parseConfigText, toSavedText, withoutOldDefaults } from './ara/config-store.js';
-import { createConfigForm } from './ara/config-form.js';
+import { createCardSettings } from './ara/card-settings.js';
+import { createConfigForm, createSettingsList } from './ara/config-form.js';
+import { make } from './ara/dom.js';
 import { ARA_checkServer, ARA_initPanel, ARA_showLogin } from './ara/panel.js';
 import { initResultBlocks, updateResultBlocks } from './ara/result-blocks.js';
 import { initSheetView, updateSettings, updateSheet } from './ara/sheet-view.js';
@@ -2127,6 +2130,11 @@ const ARA_configStore = createConfigStore({
         ARA_local.config = store.config;
         ARA_local.config_text = toSavedText(store.saved);
         localStorage.setItem('ARA_local.config_text', ARA_local.config_text);
+        if (change?.type === 'mark') {
+            // Nothing that is shown
+            saveSettingsDebounced();
+            return;
+        }
         ARA_local.configForm?.update(change);
         document.body.classList.toggle('ara-choice-keys', store.config.ui.choiceKeys);
         if (ARA_local.configForm) {
@@ -2142,6 +2150,9 @@ const ARA_configStore = createConfigStore({
             } else {
                 saveSettingsDebounced();
             }
+            if (change.cards?.length) {
+                ARA_cardSettings.save(change.cards);
+            }
             if (!change.path || change.path[0] === 'url') {
                 ARA_checkServer(store.config.url);
             }
@@ -2149,12 +2160,66 @@ const ARA_configStore = createConfigStore({
     },
 });
 
-/** The card and the chat can have their own settings. The ones of a card aren't in its file, or they'd be shared with it */
+const ARA_CARD_FIELD = 'ara_settings';
+
+/** What a card has in its file. The list of characters doesn't have all of it, and is older than a file that was just imported */
+async function ARA_readCard(avatar, isNew) {
+    let character = isNew ? null : characters.find(character => character.avatar === avatar);
+    if (!character || character.shallow) {
+        const res = await fetch('/api/characters/get', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ avatar_url: avatar }) });
+        if (!res.ok) {
+            return null;
+        }
+        character = await res.json();
+    }
+    return { name: character.name, value: character.data?.extensions?.[ARA_CARD_FIELD] };
+}
+
+/** The settings of a card are in its file too, to share them with it */
+const ARA_cardSettings = createCardSettings({
+    store: ARA_configStore,
+    read: ARA_readCard,
+    write: async (avatar, text) => {
+        const id = characters.findIndex(character => character.avatar === avatar);
+        if (id >= 0) {
+            await writeExtensionField(id, ARA_CARD_FIELD, text || UNSET_VALUE);
+        }
+        const saved = await ARA_readCard(avatar, true);
+        if ((saved?.value ?? '') !== text) {
+            throw new Error('The RPG settings of the card weren\'t saved in its file. They\'re still used here');
+        }
+    },
+    ask: async ({ name, overrides, hasOwn }) => await Popup.show.confirm(null, make('div', { className: 'ara-card-question' },
+        make('h3', { textContent: `Use the RPG settings of ${name}?` }),
+        make('p', { textContent: `This card came with RPG settings. They're only used in its chats.${hasOwn ? ' They replace the ones that you have for this card.' : ''}` }),
+        createSettingsList(overrides)), { okButton: 'Use them', cancelButton: 'Don\'t use them' }) === POPUP_RESULT.AFFIRMATIVE,
+    onError: (error) => {
+        console.error(ARA_msg_suffix, 'The settings of a card', error);
+        toastr.error(error.message, 'Absolute RPG');
+    },
+});
+
+/** A card was imported. Without the RPG, it asks when the card is opened with it */
+export function ARA_cardImported(avatar) {
+    if (power_user.absoluteRPGAdventure) {
+        ARA_cardSettings.check(avatar, true);
+    }
+}
+
+function ARA_checkOpenCard() {
+    const { card } = ARA_configStore.context;
+    if (power_user.absoluteRPGAdventure && card) {
+        ARA_cardSettings.check(card.key);
+    }
+}
+
+/** The card and the chat can have their own settings */
 function ARA_configSetContext() {
     const character = characters[this_chid];
     const group = selected_group && groups.find(({ id }) => id === selected_group);
     const card = group ? { key: `group:${group.id}`, name: group.name } : character ? { key: character.avatar, name: character.name } : null;
     ARA_configStore.setContext({ card, chat: chat_metadata.ara_settings, hasChat: Boolean(getCurrentChatId()) });
+    ARA_checkOpenCard();
 }
 
 /** Changes of the player in a saved config. Older versions saved all of it, with the defaults that they had */
@@ -2295,6 +2360,7 @@ const ARAonLoad = () => {
     });
     eventSource.on(event_types.CHAT_CHANGED, ARA_configSetContext);
     eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => ARA_configStore.moveCard(from, to));
+    eventSource.on(event_types.CHARACTER_DUPLICATED, ({ oldAvatar, newAvatar }) => ARA_configStore.copyCard(oldAvatar, newAvatar));
     eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => ARA_configStore.moveCard(character?.avatar, null));
     ARA_initPanel({ getServerUrl: () => ARA_local.config.url });
     initSheetView({
@@ -2305,7 +2371,10 @@ const ARAonLoad = () => {
         getReply: ARA_getLastReply,
         saveReply: ARA_saveReply,
     });
-    document.querySelector('#absoluteRPGAdventure').addEventListener('input', () => setTimeout(updateSettings));
+    document.querySelector('#absoluteRPGAdventure').addEventListener('input', () => setTimeout(() => {
+        updateSettings();
+        ARA_checkOpenCard();
+    }));
     document.addEventListener('keydown', ARA_onChoiceKey);
 
     // # summary

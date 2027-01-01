@@ -238,6 +238,8 @@ export const toSavedText = (overrides) => `${OVERRIDES_MARK} ${JSON.stringify(ov
 const LAYERS_KEY = '$layers';
 /** The login is sent to these addresses, so a card or a chat of someone else can't change them */
 const ONLY_FOR_ALL = ['url', 'voting.url'];
+/** These don't go in the file of a card either, the name is of the player */
+const NOT_IN_CARD = [...ONLY_FOR_ALL, 'userName'];
 export const SCOPES = ['all', 'card', 'chat'];
 
 const withoutKeys = (overrides, keys) => keys.reduce((result, key) => withSetting(result, key.split('.'), undefined), overrides);
@@ -262,6 +264,8 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
     let future = [];
     /** `base` is the Default profile. `active` is the profile of all the chats, '' is only the Default one */
     let data = { base: {}, profiles: {}, active: '', cards: {} };
+    /** Of each card, the last settings that its file had: `{ hash, refused }`. An undo doesn't change them */
+    let marks = {};
     /** Of the open chat: `{ profile, overrides }` */
     let chat = {};
     let context = { card: null, hasChat: false };
@@ -319,8 +323,9 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         /** To save it in the settings */
         get saved() {
             const { base, ...layers } = data;
-            const isEmpty = !layers.active && !Object.keys(layers.profiles).length && !Object.keys(layers.cards).length;
-            return isEmpty ? base : { ...base, [LAYERS_KEY]: layers };
+            const hasMarks = Object.keys(marks).length > 0;
+            const isEmpty = !layers.active && !Object.keys(layers.profiles).length && !Object.keys(layers.cards).length && !hasMarks;
+            return isEmpty ? base : { ...base, [LAYERS_KEY]: { ...layers, ...(hasMarks && { marks }) } };
         },
     };
 
@@ -333,6 +338,10 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         onChange(store, change);
     }
 
+    /** The cards whose own settings aren't the same in both */
+    const getChangedCards = (before, after) => [...new Set([...Object.keys(before.cards), ...Object.keys(after.cards)])]
+        .filter(key => !isSame(before.cards[key]?.overrides ?? {}, after.cards[key]?.overrides ?? {}));
+
     /** Uses other data, or another chat, as one change that can be undone */
     function commit({ data: nextData = data, chat: nextChat = chat }, label, path = null) {
         if (isSame(nextData, data) && isSame(nextChat, chat)) {
@@ -341,9 +350,10 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         const isChat = nextChat !== chat;
         past = [...past, { label, path, scope, card: context.card?.key, isChat, before: { data, chat }, after: { data: nextData, chat: nextChat } }].slice(-HISTORY_MAX);
         future = [];
+        const cards = getChangedCards(data, nextData);
         data = nextData;
         chat = nextChat;
-        refresh({ type: 'change', label, path, isChat });
+        refresh({ type: 'change', label, path, isChat, cards });
         return true;
     }
 
@@ -380,6 +390,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
             active: typeof layers?.active === 'string' ? layers.active : '',
             cards: readAll(layers?.cards, cleanLayer),
         };
+        marks = readAll(layers?.marks, ({ hash, refused }) => ({ hash: String(hash), ...(refused && { refused: true }) }));
         refresh(null);
     };
     /** Another chat was opened. `card` is `{ key, name }`, and `chat` what the chat has saved */
@@ -422,6 +433,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
 
     function goTo(change, type) {
         const { data: nextData, chat: nextChat } = type === 'undo' ? change.before : change.after;
+        const cards = getChangedCards(data, nextData);
         data = nextData;
         if (change.isChat) {
             chat = nextChat;
@@ -430,7 +442,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         if (store.canUse(change.scope) && (change.scope !== 'card' || change.card === context.card?.key)) {
             scope = change.scope;
         }
-        refresh({ type, label: change.label, path: change.path, isChat: change.isChat });
+        refresh({ type, label: change.label, path: change.path, isChat: change.isChat, cards });
         return true;
     }
     store.undo = () => {
@@ -500,11 +512,12 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
 
     /** The card has another file now, or doesn't exist anymore when `to` is null */
     store.moveCard = (from, to) => {
-        if (!has(data.cards, from)) {
+        if (!has(data.cards, from) && !has(marks, from)) {
             return false;
         }
-        const { [from]: card, ...cards } = data.cards;
-        data = { ...data, cards: to ? { ...cards, [to]: card } : cards };
+        const move = ({ [from]: moved, ...others }) => to && moved ? { ...others, [to]: moved } : others;
+        data = { ...data, cards: move(data.cards) };
+        marks = move(marks);
         if (to && context.card?.key === from) {
             context = { ...context, card: { ...context.card, key: to } };
         }
@@ -513,6 +526,52 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         future = [];
         refresh({ type: 'move', isChat: false });
         return true;
+    };
+
+    // ## In their files, see `card-settings.js`
+
+    /** The settings that a file has, without what it can't have. Only the ones that exist, so nothing else is shared by accident */
+    store.readCard = (value) => {
+        let overrides = value;
+        if (typeof value === 'string') {
+            try {
+                overrides = parseConfigText(value);
+            } catch {
+                return {};
+            }
+        }
+        const known = listSettings(clean(overrides)).filter(([path]) => getSetting(defaults, path) !== undefined);
+        return withoutKeys(known.reduce((result, [path, setting]) => withSetting(result, path, setting), {}), NOT_IN_CARD);
+    };
+    /** As it's written in the file, '' without any. It's a text because SillyTavern joins objects, and what was removed would stay */
+    store.toCardText = (value) => {
+        const settings = listSettings(store.readCard(value)).sort(([a], [b]) => a.join('.') < b.join('.') ? -1 : 1);
+        return settings.length ? JSON.stringify(settings.reduce((result, [path, setting]) => withSetting(result, path, setting), {})) : '';
+    };
+    store.getCardText = (key) => store.toCardText(data.cards[key]?.overrides);
+    store.isCardMark = (key, text) => marks[key]?.hash === hashSetting(text);
+    store.isCardRefused = (key, text) => store.isCardMark(key, text) && Boolean(marks[key].refused);
+    store.setCardMark = (key, text, refused) => {
+        const { [key]: before, ...others } = marks;
+        const mark = text ? { hash: hashSetting(text), ...(refused && { refused: true }) } : undefined;
+        if (!isSame(before, mark)) {
+            marks = mark ? { ...others, [key]: mark } : others;
+            onChange(store, { type: 'mark', isChat: false });
+        }
+    };
+    /** Uses the settings of its file, in the place of the ones that the player had for it */
+    store.importCard = (key, value, name) => {
+        const { overrides = {}, ...card } = data.cards[key] ?? {};
+        const own = NOT_IN_CARD.map(path => path.split('.')).map(path => [path, getSetting(overrides, path)]).filter(([, setting]) => setting !== undefined);
+        const next = own.reduce((result, [path, setting]) => withSetting(result, path, setting), store.readCard(value));
+        return commit({ data: { ...data, cards: { ...data.cards, [key]: { ...card, overrides: next } } } }, `Settings of the card ${name}`);
+    };
+    /** A copy of a card has its settings too */
+    store.copyCard = (from, to) => {
+        const copyOf = (map) => has(map, from) ? { ...map, [to]: map[from] } : map;
+        data = { ...data, cards: copyOf(data.cards) };
+        marks = copyOf(marks);
+        onChange(store, { type: 'mark', isChat: false });
     };
     return store;
 }

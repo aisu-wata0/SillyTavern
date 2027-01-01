@@ -202,6 +202,10 @@ const getLabel = (path) => {
     return field ? `${field.section}: ${field.label}` : path.join(' › ');
 };
 
+/** The settings that a card brings, as a list for the player. They can come from someone else, so they're only text */
+export const createSettingsList = (overrides) => make('ul', { className: 'ara-settings-list' }, ...listSettings(overrides).map(([path, value]) => make('li', {},
+    make('b', { textContent: getLabel(path) }), ': ', describe(value, KNOWN.get(path.join('.')) ?? {}))));
+
 let lastId = 0;
 const ADVANCED_KEY = 'ARA_local.show_advanced';
 
@@ -602,7 +606,9 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         deleteButton.hidden = !name;
         scopeHelp.textContent = {
             all: name ? `You\'re changing the profile "${name}". It has what the Default one has, and its own changes.` : 'You\'re changing the Default profile. All the others start from it.',
-            card: `What you change here is only for ${context.card?.name ?? 'this card'}, in all its chats.`,
+            card: context.card?.key.startsWith('group:')
+                ? `What you change here is only for ${context.card.name}, in all its chats.`
+                : `What you change here is only for ${context.card?.name ?? 'this card'}, in all its chats. It's saved inside the card too, so whoever gets the card can use it. The profile isn't.`,
             chat: 'What you change here is only for this chat.',
         }[scope];
     }

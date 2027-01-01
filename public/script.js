@@ -104,6 +104,7 @@ import {
     sendOpenAIRequest,
     loadOpenAISettings,
     oai_settings,
+    ARA_cardImported,
     ARA_local,
     loadAbsoluteRPGAdventureSettings,
     openai_messages_count,
@@ -10586,6 +10587,7 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
                 await importCharactersTags([avatarFileName]);
                 selectImportedChar(data.file_name);
             }
+            ARA_cardImported(avatarFileName);
             return avatarFileName;
         }
     } catch (error) {

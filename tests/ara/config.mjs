@@ -50,7 +50,7 @@ test('undo and redo of a change, of the undo icon and of a reset of everything',
     assert.deepStrictEqual(store.overrides, {});
     assert.ok(store.undo());
     assert.strictEqual(store.config.summary.turns, 5);
-    assert.deepStrictEqual(changes.at(-1), { type: 'undo', label: 'Turns', path, isChat: false });
+    assert.deepStrictEqual(changes.at(-1), { type: 'undo', label: 'Turns', path, isChat: false, cards: [] });
     assert.ok(store.redo());
     assert.strictEqual(store.config.summary.turns, 2);
     store.undo();

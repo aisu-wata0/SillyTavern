@@ -785,6 +785,13 @@ textarea.ara-json {
     padding-left: 1.2em;
 }
 
+.ara-settings-list {
+    overflow-y: auto;
+    max-height: 40vh;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
 /* Keys of the choices, see `ARA_onChoiceKey` */
 .ara-choice-keys .last_mes .mes_text {
     counter-reset: ara-choice;
