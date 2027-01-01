@@ -20,6 +20,11 @@ export function getNumbers(sheet) {
     });
 }
 
+/** Like `getNumbers`, for the levels of the skills */
+export const getSkillLevels = (sheet) => Object.entries(isMap(sheet?.skills) ? sheet.skills : {})
+    .filter(([, skill]) => typeof skill?.lvl === 'number')
+    .map(([name, { lvl }]) => ({ id: `skills.${name}`, name, label: `${getLabel(name)} (level)`, value: lvl }));
+
 export const formatChange = (number) => `${number > 0 ? '+' : number < 0 ? '\u2212' : ''}${Math.abs(Number(number.toPrecision(12)))}`;
 
 /** What the last reply changed, as `{ label, text, tone }`. The tone is "plus", "minus" or "new" */
