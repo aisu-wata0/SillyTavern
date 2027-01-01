@@ -8,12 +8,12 @@ export function describeContext(context) {
     if (!context?.limit) {
         return null;
     }
-    const { tokens, limit, messages, summarized, left_out, hasSummaries, turns } = context;
+    const { tokens, limit, messages, messagesSummarized, messagesLeftOut, hasSummaries, turns } = context;
     const next = hasSummaries ? 'the next summary' : 'old messages are left out';
     const until = turns === null ? '' : turns === 0
-        ? (hasSummaries ? 'The next summary is almost needed.' : left_out ? 'Each new message leaves an old one out.' : 'Old messages are almost left out.')
+        ? (hasSummaries ? 'The next summary is almost needed.' : messagesLeftOut ? 'Each new message leaves an old one out.' : 'Old messages are almost left out.')
         : `About ${count(turns, 'turn')} until ${next}.`;
-    const covered = summarized ? `${count(summarized, 'message')} of ${messages} ${summarized === 1 ? 'is' : 'are'} in the summary.` : left_out ? `${count(left_out, 'message')} of ${messages} ${left_out === 1 ? 'is' : 'are'} left out, the AI doesn't know them.` : `All ${count(messages, 'message')} are in the prompt.`;
+    const covered = messagesSummarized ? `${count(messagesSummarized, 'message')} of ${messages} ${messagesSummarized === 1 ? 'is' : 'are'} in the summary.` : messagesLeftOut ? `${count(messagesLeftOut, 'message')} of ${messages} ${messagesLeftOut === 1 ? 'is' : 'are'} left out, the AI doesn't know them.` : `All ${count(messages, 'message')} are in the prompt.`;
     return {
         percent: Math.min(100, Math.round(tokens / limit * 100)),
         short: turns === null ? '' : turns === 0 ? (hasSummaries ? 'summary soon' : 'full') : count(turns, 'turn'),

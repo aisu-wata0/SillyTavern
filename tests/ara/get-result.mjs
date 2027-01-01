@@ -1,5 +1,5 @@
 /**
- * What happens when the AI finishes a reply: the review step and the correction (`/getResult`), the same with streaming on and off.
+ * What happens when the AI finishes a reply: the review step and the correction (`/resultGet`), the same with streaming on and off.
  * Run with: node --test tests/ara/get-result.mjs
  * openai.js needs the whole page to be imported, so this takes its real functions out of the text and gives them a fake page, AI and server.
  */
@@ -21,7 +21,7 @@ const functions = [
     'promptWasRejectedFinished', 'prompResultWasRejected', 'removeResult', 'removeThinking', 'textFirstLine', 'textAfterFirstLine',
     'errIsUserAbort', 'fetchWithTimeout',
     'ARA_captureRequest', 'ARA_getSecrets', 'ARA_captureToText', 'ARA_captureStart', 'ARA_captureFinish', 'ARA_captureStream', 'ARA_captureSave', 'ARA_captureDeleteChat',
-    'ARA_captureFind', 'ARA_isSameText', 'ARA_captureFile', 'ARA_capture', 'ARA_isPrivateField', 'ARA_pickFields', 'ARA_removePrivateFields',
+    'ARA_captureParse', 'ARA_captureFind', 'ARA_isSameText', 'ARA_captureFile', 'ARA_capture', 'ARA_isPrivateField', 'ARA_pickFields', 'ARA_removePrivateFields',
 ];
 const code = [
     source.match(/^const ARA_NOT_A_REPLY = .*$/m)[0],
@@ -72,7 +72,7 @@ async function run({
     });
     const streams = [];
     const fetch = async (url, init) => {
-        if (String(url).endsWith('/getResult')) {
+        if (String(url).endsWith('/resultGet')) {
             const body = JSON.parse(init.body);
             seen.results.push(body);
             if (stopAt === 'getResult') {
@@ -82,7 +82,7 @@ async function run({
             if (resultFails) {
                 throw new TypeError('Failed to fetch');
             }
-            return { ok: true, json: async () => ({ game: { repairs, debugInfo, sheet: { stats: { gold: 45 } }, lastReply: (correct ?? ((text) => text))(body.lastReply).replaceAll('10 - 3 = 8', '10 - 3 = 7').replaceAll('5 - 1 = 8', '5 - 1 = 4'), promptPreemptive: SUMMARY } }) };
+            return { ok: true, json: async () => ({ game: { repairs, debugInfo, sheet: { stats: { gold: 45 } }, replyLast: (correct ?? ((text) => text))(body.replyLast).replaceAll('10 - 3 = 8', '10 - 3 = 7').replaceAll('5 - 1 = 8', '5 - 1 = 4'), promptPreemptive: SUMMARY } }) };
         }
         const request = JSON.parse(init.body);
         seen.requests.push(request.messages.map(({ role, content }) => `${role}: ${content}`));
@@ -179,7 +179,7 @@ async function run({
 async function runBoth(options) {
     const on = await run({ ...options, stream: true });
     const off = await run({ ...options, stream: false });
-    const compared = ({ results, summaries, errors, toasts, requests, text, reasoning, asked }) => ({ results: results.map(({ lastReply, continued, generate_data_prev: { messages } }) => ({ lastReply, continued, messages })), summaries, errors, toasts, requests, text, reasoning, asked });
+    const compared = ({ results, summaries, errors, toasts, requests, text, reasoning, asked }) => ({ results: results.map(({ replyLast, continued, generate_data_prev: { messages } }) => ({ replyLast, continued, messages })), summaries, errors, toasts, requests, text, reasoning, asked });
     assert.deepStrictEqual(compared(off), compared(on));
     return off;
 }
@@ -188,7 +188,7 @@ test('a reply is corrected once, and the next summary prepared', async () => {
     for (const type of ['normal', 'regenerate', 'swipe', undefined]) {
         const { text, results, summaries, errors, requests } = await runBoth({ type });
         assert.strictEqual(text, CORRECTED);
-        assert.deepStrictEqual(results.map(({ lastReply }) => lastReply), [REPLY]);
+        assert.deepStrictEqual(results.map(({ replyLast }) => replyLast), [REPLY]);
         assert.strictEqual(results[0].generate_data_prev.messages.length, 3);
         assert.strictEqual(summaries, 1);
         assert.strictEqual(requests.length, 1);
@@ -200,7 +200,7 @@ test('with a review step, its results replace the ones of the reply', async () =
     for (const [options, type] of [[{ review: true }, 'normal'], [{ review: true }, 'swipe'], [{ settings: { always: true, prompt: 'Write the results' } }, 'normal']]) {
         const { text, results, summaries, requests } = await runBoth({ ...options, type, ai: [REPLY, RESULTS] });
         assert.strictEqual(text, `${STORY}\n${RESULTS.replace('= 8', '= 4')}`);
-        assert.deepStrictEqual(results.map(({ lastReply }) => lastReply), [`${STORY}\n${RESULTS}`]);
+        assert.deepStrictEqual(results.map(({ replyLast }) => replyLast), [`${STORY}\n${RESULTS}`]);
         assert.strictEqual(summaries, 1);
         assert.deepStrictEqual(requests[1], ['system: Card', 'assistant: Hello', 'user: I attack', `assistant: ${STORY}`, 'user: Write the results']);
     }
@@ -283,7 +283,7 @@ test('continue sends the whole reply, and only its end is added', async () => {
     const play = (shown, added, options = {}) => runBoth({ type: 'continue', shown, ai: [added], chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: shown }, { role: 'system', content: 'Continue' }], ...options });
     const story = await play('The goblin', 'falls.');
     assert.strictEqual(story.text, 'The goblin falls.');
-    assert.strictEqual(story.results[0].lastReply, 'The goblin falls.');
+    assert.strictEqual(story.results[0].replyLast, 'The goblin falls.');
     assert.deepStrictEqual(story.results[0].continued, { postfix: ' ' });
     assert.deepStrictEqual(story.results[0].generate_data_prev.messages.map(({ content }) => content), ['I attack', 'Continue']);
     assert.strictEqual(story.summaries, 1);
@@ -365,7 +365,7 @@ test('the bug button saves the whole prompt, both replies, and the stats, also a
         assert.strictEqual(file.repairs[0].type, 'a');
         // What the game server needs to do it again
         assert.deepStrictEqual(file.replay.prompt.generate_data.messages.map(({ content }) => content), ['Card', 'Hello', 'I attack']);
-        assert.strictEqual(file.replay.getResult.lastReply, REPLY);
+        assert.strictEqual(file.replay.resultGet.replyLast, REPLY);
     }
 });
 
@@ -407,6 +407,22 @@ test('each swipe has its own capture, also when two replies are equal', async ()
     assert.strictEqual(reloaded.seen.downloads[0].file.request.messages[0].content, 'first prompt');
 });
 
+test('a capture that an older version saved can be downloaded too', async () => {
+    const storage = new Map();
+    const { reply } = await capture({ storage, ...withPrompt() });
+    for (const [key, text] of storage) {
+        storage.set(key, text.replaceAll('"replyLast"', '"lastReply"'));
+    }
+    assert.match([...storage.values()].join(), /"lastReply"/);
+    const mes = { mes: reply.text, gen_started: '2027-01-01T10:00:00.123Z', is_user: false };
+    const page = await run({ stream: false, enabled: false, page: { storage, env: { chat: [{ mes: 'Hello' }, mes], getCurrentChatId: () => 'chat' } } });
+    await page.capture.ARA_capture();
+    const { file } = page.seen.downloads[0];
+    assert.strictEqual(file.reply.corrected, CORRECTED);
+    assert.strictEqual(file.replay.resultGet.replyLast, REPLY);
+    assert.deepStrictEqual(file.missing, []);
+});
+
 test('"continue" has what was added and the whole reply', async () => {
     for (const stream of [true, false]) {
         const start = 'The goblin attacks.';
@@ -414,9 +430,9 @@ test('"continue" has what was added and the whole reply', async () => {
         assert.deepStrictEqual(file.missing.filter(text => !/version/.test(text) && !/before/.test(text)), []);
         assert.strictEqual(file.reply.raw, REPLY);
         assert.strictEqual(file.reply.inChat, reply.text);
-        assert.strictEqual(file.replay.getResult.lastReply, `${start} ${REPLY}`);
-        assert.deepStrictEqual(file.replay.getResult.continued, { postfix: ' ' });
-        assert.strictEqual(file.replay.getResult.generate_data_prev.messages.length, 2);
+        assert.strictEqual(file.replay.resultGet.replyLast, `${start} ${REPLY}`);
+        assert.deepStrictEqual(file.replay.resultGet.continued, { postfix: ' ' });
+        assert.strictEqual(file.replay.resultGet.generate_data_prev.messages.length, 2);
         assert.strictEqual(file.replay.prompt.generate_data.messages.length, 3);
     }
 });

@@ -2367,7 +2367,7 @@ const ARAonLoad = () => {
         render: ARA_drawSheet,
         getSettings: () => ({ ...ARA_local.config.ui, isOn: power_user.absoluteRPGAdventure }),
         requestHistory: (body) => ARA_request('/sheetHistory', body),
-        requestEdit: (body) => ARA_request('/editStat', body),
+        requestEdit: (body) => ARA_request('/statEdit', body),
         getReply: ARA_getLastReply,
         saveReply: ARA_saveReply,
     });
@@ -3536,22 +3536,22 @@ function ARA_showRepairs(repairs) {
     toastr[isProblem ? 'warning' : 'info'](text, 'Absolute RPG Adventure', { escapeHtml: true, timeOut: isProblem ? 10000 : 5000 });
 }
 
-async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = null, options = {}, capture = null) {
-    console.info(ARA_msg_suffix, 'getResult()');
+async function ARA_getResult(replyLast, chat_id, generate_data_prev, signal = null, options = {}, capture = null) {
+    console.info(ARA_msg_suffix, 'ARA_getResult()');
     let r = await ARA_get();
     if (!r) {
         ARA_notLoggedIn();
         return false;
     }
 
-    if (!lastReply) {
+    if (!replyLast) {
         return false;
     }
     const body = {
         ...options,
         omit: ARA_OMIT,
         include: ARA_INCLUDE,
-        lastReply,
+        replyLast,
         generate_data_prev: ARA_removePrivateFields(generate_data_prev, chat_id),
         ARA: {
             ...ARA,
@@ -3566,7 +3566,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
         signal,
     };
     try {
-        const res = await fetchWithTimeout(ARA_local.config.url + '/getResult', post, ARA_local.config.request_result_timeout_ms);
+        const res = await fetchWithTimeout(ARA_local.config.url + '/resultGet', post, ARA_local.config.request_result_timeout_ms);
         const data = await res.json();
         ARA_checkRefused(res, data);
         if (data.game?.error) {
@@ -3577,8 +3577,8 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
             return {};
         }
         if (capture) {
-            const { lastReply: corrected, sheet, repairs, debugInfo } = data.game ?? {};
-            capture.result = { lastReply: corrected, sheet, repairs, sent: { ...options, lastReply, generate_data_prev: ARA_captureRequest(generate_data_prev) } };
+            const { replyLast: corrected, sheet, repairs, debugInfo } = data.game ?? {};
+            capture.result = { replyLast: corrected, sheet, repairs, sent: { ...options, replyLast, generate_data_prev: ARA_captureRequest(generate_data_prev) } };
             capture.debugInfo = debugInfo ?? capture.debugInfo;
         }
         ARA_show(data);
@@ -3669,14 +3669,14 @@ async function ARA_correctReply(text, { chat_id, generate_data_prev, signal, con
     try {
         if (!continued) {
             const data = await ARA_getResult(text, chat_id, generate_data_prev, signal, {}, capture);
-            return { text: data?.game?.lastReply || text };
+            return { text: data?.game?.replyLast || text };
         }
         // The whole reply, or a result block that started in the first part would be broken
         const { start } = continued;
         const postfix = oai_settings.continue_postfix;
         const join = ARA_getJoin(continued, text)?.join ?? postfix;
         const data = await ARA_getResult(start + join + text, chat_id, continued.generate_data_prev, signal, { continued: { postfix } }, capture);
-        const corrected = data?.game?.lastReply;
+        const corrected = data?.game?.replyLast;
         if (corrected) {
             if (corrected.startsWith(start)) {
                 return { text: corrected.slice(start.length), continued: { join: '' } };
@@ -3894,7 +3894,7 @@ function ARA_captureFinish(capture, { text, reasoning, status, error }, { contin
         hasToolCalls,
         error: error ? String(error.message ?? error) : undefined,
         request: ARA_captureRequest(generate_data),
-        reply: { raw, reasoning, final: continued && capture.result?.lastReply || whole },
+        reply: { raw, reasoning, final: continued && capture.result?.replyLast || whole },
     });
 }
 
@@ -3945,11 +3945,23 @@ async function ARA_captureDeleteChat(chat_id) {
     await Promise.all(keys.filter(key => key.slice(key.indexOf(' ') + 1) === String(chat_id).replace(/\.jsonl$/, '')).map(key => ARA_captures.removeItem(key)));
 }
 
+/** Captures of older versions have another name for the reply that the game server corrected */
+function ARA_captureParse(text) {
+    const capture = JSON.parse(text);
+    for (const part of [capture.result, capture.result?.sent]) {
+        if (part && 'lastReply' in part) {
+            part.replyLast = part.lastReply;
+            delete part.lastReply;
+        }
+    }
+    return capture;
+}
+
 /** The one of this message, or null. Two replies can have the same text, so it's only used in the same chat */
 async function ARA_captureFind(message, chat_id) {
     await ARA_local.captureSaved;
     const keys = (await ARA_captures.keys()).sort().reverse();
-    const all = await Promise.all(keys.map(async key => JSON.parse(await ARA_captures.getItem(key))));
+    const all = await Promise.all(keys.map(async key => ARA_captureParse(await ARA_captures.getItem(key))));
     const started = new Date(message.gen_started ?? NaN).getTime();
     return all.find(capture => new Date(capture.started).getTime() === started)
         ?? all.find(capture => capture.chat_id === chat_id && capture.reply && ARA_isSameText(capture.reply.final, message.mes))
@@ -3969,7 +3981,7 @@ function ARA_captureFile(capture, message) {
         capture.status === 'failed' && `The end of the reply: there was an error. ${capture.error ?? ''}`.trim(),
         capture.hasToolCalls && 'The corrected reply and the stats after it: this reply only called tools.',
         !result && capture.status === 'finished' && !capture.hasToolCalls && 'The corrected reply and the stats after it: the game server did not answer.',
-        result && !result.lastReply && 'The corrected reply: the game server had an error.',
+        result && !result.replyLast && 'The corrected reply: the game server had an error.',
         capture.usedServer === false && 'The prompt of the game server: it had an error, so the AI got the one of SillyTavern.',
         before === undefined && 'The stats before the reply.',
         !debugInfo && 'The version and the sign rules of the game server: it is too old to send them.',
@@ -3978,7 +3990,7 @@ function ARA_captureFile(capture, message) {
         reply && !ARA_isSameText(reply.final, message.mes) && 'The text of the chat is not the one that was received, both are here. It was edited, it is another of several swipes, or SillyTavern changed it, for example with a regex.',
     ].filter(Boolean);
     return {
-        format: 1,
+        format: 2,
         captured: new Date().toISOString(),
         missing,
         versions: { sillyTavern: capture.sillyTavern, gameServer: debugInfo?.server ?? null },
@@ -3992,7 +4004,7 @@ function ARA_captureFile(capture, message) {
             reasoning: reply?.reasoning || null,
             /** The second request, that asks for the results. `raw` has each answer of it */
             review: capture.review ?? null,
-            corrected: result?.lastReply ?? null,
+            corrected: result?.replyLast ?? null,
             inChat: message.mes,
         },
         stats: { before: before ?? null, after: result?.sheet ?? null },
@@ -4001,8 +4013,8 @@ function ARA_captureFile(capture, message) {
         signs: debugInfo?.signs ?? null,
         /** What SillyTavern sent to the AI */
         request: request ?? null,
-        /** Requests to the game server, to read this reply again: `/prompt` and then `/getResult`. Without the login */
-        replay: { prompt, getResult: result?.sent ?? null },
+        /** Requests to the game server, to read this reply again: `/prompt` and then `/resultGet`. Without the login */
+        replay: { prompt, resultGet: result?.sent ?? null },
     };
 }
 

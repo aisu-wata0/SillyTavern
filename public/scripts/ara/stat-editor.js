@@ -142,12 +142,12 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
         return rows;
     }
 
-    function showStats({ stats = [], notEditable = [] }) {
+    function showStats({ stats = [], statsNotEditable = [] }) {
         inputs = [];
         const groups = Map.groupBy ? Map.groupBy(stats, ({ group }) => group ?? '') : stats.reduce((map, stat) => map.set(stat.group ?? '', [...(map.get(stat.group ?? '') ?? []), stat]), new Map());
         fields.replaceChildren(...[...groups].flatMap(([group, list]) => [group && make('h4', { textContent: group }), ...createRows(list)]).filter(Boolean));
-        others.hidden = notEditable.length === 0;
-        others.replaceChildren(make('summary', { textContent: `Can't be corrected here (${notEditable.length})` }), make('ul', {}, ...notEditable.map(({ label, reason }) => make('li', {}, make('b', { textContent: label }), `: ${reason}`))));
+        others.hidden = statsNotEditable.length === 0;
+        others.replaceChildren(make('summary', { textContent: `Can't be corrected here (${statsNotEditable.length})` }), make('ul', {}, ...statsNotEditable.map(({ label, reason }) => make('li', {}, make('b', { textContent: label }), `: ${reason}`))));
         if (stats.length === 0) {
             say('This card has no stats that can be corrected here. You can edit the results of the reply.');
         }
@@ -171,7 +171,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             return;
         }
         try {
-            const answer = await request({ lastReply: reply.text });
+            const answer = await request({ replyLast: reply.text });
             if (id === lastOpen) {
                 if (!keepMessage) {
                     say('');
@@ -202,7 +202,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
         say('Writing it…');
         try {
             const game = getGame();
-            const answer = await request({ lastReply: reply.text, edits: changed.map(({ read }) => read()) });
+            const answer = await request({ replyLast: reply.text, edits: changed.map(({ read }) => read()) });
             if (id !== lastOpen) {
                 return;
             }
