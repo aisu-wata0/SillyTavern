@@ -282,7 +282,7 @@ export function configFormCreate(root, store, { getOldText = () => null } = {}) 
                 const isOverridden = store.isOverridden(path);
                 element.classList.toggle('ara-changed', isOverridden);
                 reset.hidden = !isOverridden;
-                reset.title = `Back to what ${store.sourceGet(path)} has: ${describe(settingGet(store.inherited, path), field)}`;
+                reset.title = `Back to what ${store.sourceGet(path)} has: ${describe(store.inheritedGet(path), field)}`;
                 const layer = store.layerGetHiding(path);
                 hidden.textContent = layer ? `Not used in the open chat, ${layer} has another value.` : '';
                 // Something wrong that is still being corrected stays, unless this setting is the one that changed
@@ -695,6 +695,9 @@ export function configFormCreate(root, store, { getOldText = () => null } = {}) 
     function open(path) {
         if (form.hidden) {
             viewButton.click();
+        }
+        if (!store.canSet(path)) {
+            store.scopeSet('all');
         }
         search.value = '';
         onlyChanged = false;

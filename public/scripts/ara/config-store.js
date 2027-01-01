@@ -258,8 +258,11 @@ export const toSavedText = (overrides) => `${OVERRIDES_MARK} ${JSON.stringify(ov
 
 /** Where the profiles and the cards are saved, beside the settings of the Default profile. Older versions ignore it */
 const LAYERS_KEY = '$layers';
-/** The login is sent to these addresses, so a card or a chat of someone else can't change them */
-const ONLY_FOR_ALL = ['url', 'voting.url'];
+/** The player has only one value of these, in every card, chat and profile. It's saved in the Default profile */
+const ONLY_FOR_USER = ['ui.continuePrefill'];
+const isOfUser = (path) => ONLY_FOR_USER.includes(path.join('.'));
+/** A card or a chat can't change these. The login is sent to the addresses, and it could be a card of someone else */
+const ONLY_FOR_ALL = ['url', 'voting.url', ...ONLY_FOR_USER];
 /** These don't go in the file of a card either, the name is of the player */
 const NOT_IN_CARD = [...ONLY_FOR_ALL, 'userName'];
 export const SCOPES = ['all', 'card', 'chat'];
@@ -408,7 +411,7 @@ export function configStoreCreate({ defaults, onChange = () => { } }) {
         future = [];
         data = {
             base: overridesGet(namesUpdate(base), defaults),
-            profiles: readAll(layers?.profiles, ({ name, overrides }, id) => ({ name: String(name ?? id), overrides: clean(overrides) })),
+            profiles: readAll(layers?.profiles, ({ name, overrides }, id) => ({ name: String(name ?? id), overrides: withoutKeys(clean(overrides), ONLY_FOR_USER) })),
             active: typeof layers?.active === 'string' ? layers.active : '',
             cards: readAll(layers?.cards, layerClean),
         };
@@ -436,22 +439,37 @@ export function configStoreCreate({ defaults, onChange = () => { } }) {
     store.overridesCount = (name) => settingsGetAll(getLayers(name).at(-1).overrides).length;
     /** If this scope can have this setting */
     store.canSet = (path) => scope === 'all' || !ONLY_FOR_ALL.includes(path.join('.'));
+    /** What the overrides of this scope can't have, when they're changed all at once */
+    const keysNotHere = () => scope !== 'all' ? ONLY_FOR_ALL : getProfile('all') ? ONLY_FOR_USER : [];
+    /** What a setting would be without the change of this scope */
+    store.inheritedGet = (path) => settingGet(isOfUser(path) ? defaults : store.inherited, path);
 
     /** Replaces all the overrides of the scope. Returns false if it was already like that */
     store.replace = (overrides, label) => {
         const { [LAYERS_KEY]: _, ...rest } = overrides;
         const after = overridesGet(rest, store.inherited);
-        return commit(withLayer({ overrides: scope === 'all' ? after : withoutKeys(after, ONLY_FOR_ALL) }), label);
+        return commit(withLayer({ overrides: withoutKeys(after, keysNotHere()) }), label);
     };
     /** With the value that it would have anyway, it isn't an override */
     store.set = (path, value, label) => {
         if (!store.canSet(path)) {
             return false;
         }
-        const isInherited = value === undefined || isSame(value, settingGet(store.inherited, path));
-        return commit(withLayer({ overrides: clean(withSetting(store.overrides, path, isInherited ? undefined : copy(value))) }), label, path);
+        const isInherited = value === undefined || isSame(value, store.inheritedGet(path));
+        const change = (overrides) => clean(withSetting(overrides, path, isInherited ? undefined : copy(value)));
+        return commit(isOfUser(path) ? { data: { ...data, base: change(data.base) } } : withLayer({ overrides: change(store.overrides) }), label, path);
     };
     store.reset = (path, label) => store.set(path, undefined, label);
+    /** Changes the value that the open chat uses: in the chat or in the card if they have their own, or else for all the chats */
+    store.setUsed = (path, value, label) => {
+        const before = scope;
+        scope = SCOPES.toReversed().find(name => name === 'all'
+            || (store.canUse(name) && !isOfUser(path) && settingGet(getLayers(name).at(-1).overrides, path) !== undefined));
+        refresh(null);
+        const isChanged = store.set(path, value, label);
+        store.scopeSet(before);
+        return isChanged;
+    };
 
     function goTo(change, type) {
         const { data: nextData, chat: nextChat } = type === 'undo' ? change.before : change.after;
@@ -485,16 +503,16 @@ export function configStoreCreate({ defaults, onChange = () => { } }) {
         past = [...past, change];
         return goTo(change, 'redo');
     };
-    store.isOverridden = (path) => settingGet(store.overrides, path) !== undefined;
+    store.isOverridden = (path) => settingGet(isOfUser(path) ? data.base : store.overrides, path) !== undefined;
     /** The layer that an inherited value comes from */
-    store.sourceGet = (path) => getLayers(scope).slice(0, -1).findLast(({ overrides }) => settingGet(overrides, path) !== undefined)?.name ?? 'the original settings';
+    store.sourceGet = (path) => (isOfUser(path) ? [] : getLayers(scope)).slice(0, -1).findLast(({ overrides }) => settingGet(overrides, path) !== undefined)?.name ?? 'the original settings';
     /** The layer that decides this setting in the open chat, if it isn't what this scope shows */
     store.layerGetHiding = (path) => isSame(settingGet(store.config, path), settingGet(store.shown, path))
         ? null
         : getLayers('chat').findLast(({ overrides }) => settingGet(overrides, path) !== undefined)?.name ?? 'the original settings';
     /** Paths of what is different between the settings of this scope and `overrides` */
     store.compare = (overrides) => {
-        const read = (layer) => new Map(settingsGetAll(overridesGet(layer, store.inherited)).filter(([path]) => store.canSet(path)).map(([path, value]) => [JSON.stringify(path), value]));
+        const read = (layer) => new Map(settingsGetAll(overridesGet(layer, store.inherited)).filter(([path]) => !keysNotHere().includes(path.join('.'))).map(([path, value]) => [JSON.stringify(path), value]));
         const now = read(store.overrides);
         const next = read(overrides);
         return [...new Set([...now.keys(), ...next.keys()])]
@@ -510,7 +528,7 @@ export function configStoreCreate({ defaults, onChange = () => { } }) {
     store.profileAdd = (name, isCopy = false) => {
         const source = getProfile(scope);
         const id = idGetNew(data.profiles);
-        const overrides = isCopy ? (source ? data.profiles[source].overrides : data.base) : {};
+        const overrides = isCopy ? withoutKeys(source ? data.profiles[source].overrides : data.base, ONLY_FOR_USER) : {};
         const next = { ...data, profiles: { ...data.profiles, [id]: { name, overrides } } };
         if (scope === 'chat') {
             // The chat and the settings are saved in different places, so they're two changes

@@ -179,6 +179,49 @@ test('a card and a chat can choose a profile, and a deleted one is skipped', () 
     assert.strictEqual(store.profileSet('missing'), false);
 });
 
+test('the prefill in "continue" has one value for the player, in every card, chat and profile', () => {
+    const PATH = ['ui', 'continuePrefill'];
+    const store = configStoreCreate({ defaults: { ...small, ui: { continuePrefill: 'ask' } } });
+    const old = { overrides: { ui: { continuePrefill: 'skip' }, words: [] } };
+    store.load({ $layers: { profiles: { p: { name: 'P', ...old } }, active: 'p', cards: { 'mary.png': old } } });
+    openChat(store, old);
+    assert.deepStrictEqual([store.config.ui.continuePrefill, store.config.words], ['ask', []]);
+    for (const scope of ['card', 'chat']) {
+        store.scopeSet(scope);
+        assert.deepStrictEqual([store.canSet(PATH), store.set(PATH, 'use', 'Prefill')], [false, false]);
+        store.replace({ ui: { continuePrefill: 'skip' } }, 'JSON');
+        assert.strictEqual(store.config.ui.continuePrefill, 'ask');
+    }
+    // With a profile in use, it's still the one of all of them
+    store.scopeSet('all');
+    store.set(PATH, 'use', 'Prefill');
+    assert.deepStrictEqual([store.profile, store.config.ui.continuePrefill, store.saved.ui, store.isOverridden(PATH), store.inheritedGet(PATH)], ['p', 'use', { continuePrefill: 'use' }, true, 'ask']);
+    assert.deepStrictEqual(store.compare({ ui: { continuePrefill: 'skip' }, words: [] }), []);
+    store.replace({ ui: { continuePrefill: 'skip' } }, 'JSON');
+    store.profileSet('');
+    store.profileAdd('Copy', true);
+    assert.deepStrictEqual([store.config.ui.continuePrefill, store.overrides], ['use', {}]);
+    store.set(PATH, 'ask', 'Prefill');
+    assert.deepStrictEqual([store.config.ui.continuePrefill, store.saved.ui, store.isOverridden(PATH)], ['ask', undefined, false]);
+    store.undo();
+    assert.strictEqual(store.config.ui.continuePrefill, 'use');
+    // "Do not ask again", with any scope in the panel
+    for (const [scope, value] of [['chat', 'skip'], ['card', 'use'], ['all', 'skip']]) {
+        store.scopeSet(scope);
+        store.setUsed(PATH, value, 'Prefill');
+        assert.deepStrictEqual([store.scope, store.config.ui.continuePrefill, store.saved.ui], [scope, value, { continuePrefill: value }]);
+    }
+    assert.deepStrictEqual(store.cardSettingsRead(old.overrides), { words: [] });
+});
+
+test('a setting that is changed from outside of the form is changed where the chat has it', () => {
+    const { store } = create();
+    openChat(store, { overrides: { words: ['mine'] } });
+    store.setUsed(['words'], ['new'], 'Words');
+    store.setUsed(['summary', 'turns'], 9, 'Turns');
+    assert.deepStrictEqual([store.scope, store.chat.overrides, store.saved, store.config.words], ['all', { words: ['new'] }, { summary: { turns: 9 } }, ['new']]);
+});
+
 test('an undo of the chat is lost with the chat, and the others stay', () => {
     const { store } = create();
     openChat(store);

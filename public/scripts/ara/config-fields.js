@@ -73,7 +73,7 @@ export const SECTIONS = [
     },
     {
         title: 'Continue', icon: 'fa-forward', fields: {
-            'ui.continuePrefill': { label: 'Use the prefill in "continue"', type: 'select', options: { ask: 'Ask each time', use: 'Use it', skip: 'Don\'t use it' }, help: 'The prefill is the start of the reply that your preset has. In "continue", the message already has a start.' },
+            'ui.continuePrefill': { label: 'Use the prefill in "continue"', type: 'select', options: { ask: 'Ask each time', use: 'Use it', skip: 'Don\'t use it' }, help: 'The prefill is the start of the reply that your preset has. In "continue", the message already has a start. It\'s the same in all your cards, chats and profiles.' },
         },
     },
     {

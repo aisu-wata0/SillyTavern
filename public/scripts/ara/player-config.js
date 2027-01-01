@@ -46,21 +46,8 @@ const store = configStoreCreate({
 export const rpgIsOn = () => power_user.absoluteRPGAdventure;
 /** What is used now: the settings of the open chat, with all the layers */
 export const configGet = () => store.config;
-/** Changes a setting from outside of the form. It's changed where the open chat has it: in the chat, in the card, or for all the chats */
-export function configSet(path, value, label) {
-    const before = store.scope;
-    for (const scope of ['chat', 'card', 'all']) {
-        if (!store.canUse(scope)) {
-            continue;
-        }
-        store.scopeSet(scope);
-        if (scope === 'all' || store.isOverridden(path)) {
-            store.set(path, value, label);
-            break;
-        }
-    }
-    store.scopeSet(before);
-}
+/** Changes a setting from outside of the form, where the open chat has it */
+export const configSet = (path, value, label) => store.setUsed(path, value, label);
 /** Opens the panel in a setting */
 export function settingOpen(path) {
     panelOpenTab('settings');
