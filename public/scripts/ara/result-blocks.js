@@ -10,7 +10,7 @@ const PARTS = new RegExp([
     `(?<total>\\(\\s*-?${NUMBER}\\s*->\\s*-?${NUMBER}\\s*\\))`,
     `(?<plus>(?<![\\p{L}\\d)])\\+\\s*${NUMBER}(?:\\s*(?:XP|EXP)\\b)?)`,
     `(?<minus>(?<![\\p{L}\\d)])[-\\u2212]\\s*${NUMBER}(?:\\s*(?:XP|EXP)\\b)?)`,
-    `(?<number>(?<![\\p{L}\\d])${NUMBER})`,
+    `(?<number>(?<![\\p{L}\\d-])${NUMBER})`,
 ].join('|'), 'giu');
 const GOOD = /\b(?:quest|mission|challenge)s?\b.*\b(?:complete|completed|finished)\b|\blevel(?:l?ed)? up\b|\b(?:skill|ability|class)\b.*\b(?:unlocked|learned|gained)\b|\bnew skill\b/i;
 const NEWS = /\b(?:quest|mission|challenge)s?\b.*\b(?:received|progress|started|new|available)\b/i;
