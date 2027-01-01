@@ -4,6 +4,8 @@
  * Nothing here uses the page, so `tests/ara/config.mjs` can test it.
  */
 
+import NAMES_OLD from './config-old-names.js';
+
 /** At the start of saved settings that only have what the player changed. Older versions saved the whole config */
 const OVERRIDES_MARK = '/* overrides only */';
 const HISTORY_MAX = 200;
@@ -105,6 +107,26 @@ export function withSetting(config, [key, ...rest], value) {
     return result;
 }
 
+function renameIn(config, [key, ...rest], nameNew) {
+    if (!isMap(config)) {
+        return config;
+    }
+    if (key === '*') {
+        return Object.fromEntries(Object.entries(config).map(([name, value]) => [name, renameIn(value, rest, nameNew)]));
+    }
+    if (!has(config, key)) {
+        return config;
+    }
+    if (rest.length) {
+        return { ...config, [key]: renameIn(config[key], rest, nameNew) };
+    }
+    const { [key]: value, ...others } = config;
+    return has(others, nameNew) ? others : { ...others, [nameNew]: value };
+}
+
+/** The settings with the names of this version, see `config-old-names.js`. With both names, the new one stays */
+export const namesUpdate = (config) => NAMES_OLD.reduce((result, [path, nameNew]) => renameIn(result, path.split('.'), nameNew), config);
+
 const ESCAPES = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' };
 
 /**
@@ -205,7 +227,7 @@ export function parseConfigText(text) {
     if (!isMap(config)) {
         throw new Error('The settings have to be between { }');
     }
-    return config;
+    return namesUpdate(config);
 }
 
 /** Short text that identifies a value, for the list of old defaults. The old editor changed some spaces by itself, so they don't count */
@@ -271,7 +293,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
     let context = { card: null, hasChat: false };
     let scope = 'all';
 
-    const clean = (overrides) => isMap(overrides) ? getOverrides(overrides, defaults, true) : {};
+    const clean = (overrides) => isMap(overrides) ? getOverrides(namesUpdate(overrides), defaults, true) : {};
     const cleanLayer = (layer) => isMap(layer) ? {
         ...(typeof layer.profile === 'string' ? { profile: layer.profile } : {}),
         overrides: withoutKeys(clean(layer.overrides), ONLY_FOR_ALL),
@@ -385,7 +407,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         past = [];
         future = [];
         data = {
-            base: getOverrides(base, defaults),
+            base: getOverrides(namesUpdate(base), defaults),
             profiles: readAll(layers?.profiles, ({ name, overrides }, id) => ({ name: String(name ?? id), overrides: clean(overrides) })),
             active: typeof layers?.active === 'string' ? layers.active : '',
             cards: readAll(layers?.cards, cleanLayer),

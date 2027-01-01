@@ -93,7 +93,7 @@ import { ToolManager } from './tool-calling.js';
 import { accountStorage } from './util/AccountStorage.js';
 import ARA_CONFIG_DEFAULT from './ara/config-default.js';
 import ARA_CONFIG_OLD_DEFAULTS from './ara/config-old-defaults.js';
-import { createConfigStore, getOverrides, isSavedAsOverrides, parseConfigText, toSavedText, withoutOldDefaults } from './ara/config-store.js';
+import { createConfigStore, getOverrides, isSavedAsOverrides, namesUpdate, parseConfigText, toSavedText, withoutOldDefaults } from './ara/config-store.js';
 import { createCardSettings } from './ara/card-settings.js';
 import { createConfigForm, createSettingsList } from './ara/config-form.js';
 import { make } from './ara/dom.js';
@@ -2083,7 +2083,7 @@ try {
 } catch (error) {
     console.error('hljs.addPlugin', error);
 }
-initResultBlocks({ isEnabled: () => power_user.absoluteRPGAdventure && ARA_local.config.ui.decorateResults });
+initResultBlocks({ isEnabled: () => power_user.absoluteRPGAdventure && ARA_local.config.ui.resultsDecorate });
 
 function HTMLElementCodeHighlight(el, add_copyButton = true) {
     try {
@@ -2235,7 +2235,7 @@ function ARA_readSavedConfig(config_text) {
         config = parseConfigText(config_text);
     } catch {
         // It was code, so it could have anything. It's the text that this player wrote
-        config = new Function(`return ${config_text}`)();
+        config = namesUpdate(new Function(`return ${config_text}`)());
     }
     return withoutOldDefaults(getOverrides(config, ARA_config_default), ARA_config_default, ARA_CONFIG_OLD_DEFAULTS);
 }
@@ -3123,7 +3123,7 @@ async function ARA_generateSummary(signal) {
     }
 
     console.info(ARA_msg_suffix, 'Generating summary', summary_request);
-    if (!ARA_local.config.summary?.disable_notification_toast) {
+    if (!ARA_local.config.summary?.toastsDisable) {
         toastr.info(ARA_msg_suffix + `Generating a new summary: ${summary_request.summary.idxEndGlobal}`);
     }
 
@@ -3172,7 +3172,7 @@ async function ARA_generateSummary(signal) {
     };
 
     console.info(ARA_msg_suffix, 'ARA_generateSummary() return ', data, r);
-    if (!ARA_local.config.summary?.disable_notification_toast) {
+    if (!ARA_local.config.summary?.toastsDisable) {
         toastr.success(ARA_msg_suffix + `Generated summary of ${summary_request.summary.idxEndGlobal} messages, ${r.content.length} characters`);
     }
     return r;

@@ -13,7 +13,7 @@ export default {
       retryAttempts: 2,
       retryAttemptDelaySeconds: 3,
       /** Hides the notices of when a summary starts and ends */
-      disable_notification_toast: false,
+      toastsDisable: false,
 
       /** Summary size is measured in tokens.*/
       
@@ -37,11 +37,11 @@ export default {
       /** To estimate the next message of the user, it uses the average of this many of their last ones. 0 for all of them */
       preemptiveUserMsgEstimateLookback: 10,
       /** Whether to remove the game/terminal/code block part of the replies when making a summary */
-      removeResultBlocks: true,
+      resultBlocksRemove: true,
 
       // Attempt to remove Authors Notes when making the summary prompt
       // Will only work if its not at the start or end of the chat
-      removeAuthorsNote: true,
+      authorsNoteRemove: true,
 
       // Regex messages out, or substitute part of them if they fit a pattern
       // (Biggest example is, OOC commands)
@@ -109,8 +109,8 @@ export default {
         message_overhead: "Assistant:",
 
         summary: {
-          /** include_card: Wheather to actually include card defs on the summary, not including it ensures stuff in it wont be repeated in the summary, this happens often otherwise almost regardless of prompt request skill */
-          include_card: false,
+          /** cardInclude: Wheather to actually include card defs on the summary, not including it ensures stuff in it wont be repeated in the summary, this happens often otherwise almost regardless of prompt request skill */
+          cardInclude: false,
           // /** System messages on the start are squashed into one */
           // system_message_squash_beginning: true,
           /** The summary of the chat will be added to your prompt between these two messages: */
@@ -120,25 +120,26 @@ export default {
           // chat history that fits the context here, after `story_continuation`
 
           /** Filter (only) the first line of the automatic summary reply if it's a title or a comment about these words, like "Notes: ...". */
-          firstLineFilterRegexes: ["</?summary>"],
-          firstLineFilter: [
+          lineFirstFilterRegexes: ["</?summary>"],
+          lineFirstFilter: [
             "summary",
             "notes",
             "disclaimer",
           ],
-          lastLineFilter: [
+          lineLastFilter: [
             "summary",
             "notes",
             "disclaimer",
           ],
-          /** A certain AI likes to impersonate the Human, this is a countermeasure to that. These are texts, not regexes, despite the name */
-          cropAfterMatchRegex: [
+          /** A certain AI likes to impersonate the Human, this is a countermeasure to that. These are texts, not regexes.
+          The old name, `cropAfterMatchRegex`, also works */
+          cropAfterTexts: [
             "\nHuman:",
             "\nH:",
           ],
           cardSections: {
             /** Stuff in the card within these regions will get omitted when doing summary prompts */
-            remove_on_summary: {
+            summaryRemove: {
               paragraph_thinking: {
                 regexStart: "\\n\\s*<(?<title>(Story|Paragraph|(((lit)?RPG|Game) )*Mechanics?) (Thinking|Planning|Review)( (definition|template))?)>",
                 regexEnd: "\\n\\s*</(?<title>(Story|Paragraph|(((lit)?RPG|Game) )*Mechanics?) (Thinking|Planning|Review)( (definition|template))?)>",
@@ -294,8 +295,8 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
 
     // ## Parsing stuff
     /** Where the card's game config is */
-    re_game_pattern: "\\n*```(js|javascript)\\s*\\n\\s*\\/\\/\\s*#!AbsoluteRpgAdventure.*\\n\\s*(?<config>[\\S\\s]+return\\s*game\\s*;?)\\s*\\n```",
-    re_config_pattern: "  config:\\s*(?<config>{\\s*\\n[\\S\\s]+?\n  }),",
+    game_regex: "\\n*```(js|javascript)\\s*\\n\\s*\\/\\/\\s*#!AbsoluteRpgAdventure.*\\n\\s*(?<config>[\\S\\s]+return\\s*game\\s*;?)\\s*\\n```",
+    config_regex: "  config:\\s*(?<config>{\\s*\\n[\\S\\s]+?\n  }),",
 
     // # Game
     game: {
@@ -328,8 +329,8 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
         format_system: `{cardJailbreaks}\n{original}`,
         format_user  : `{statJailbreak}\n\n{original}`,
         // debug
-        skip_system: false,
-        skip_user  : false,
+        system_skip: false,
+        user_skip  : false,
         
         inject_before_if_exist: [
           "</custom_instructions>", // if found, this overrides `format_system` to insert in the middle of content
@@ -339,19 +340,19 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
         /** Cards might have multiple jailbreaks, `cardJailbreaksJoin` is used to join them */
         cardJailbreaksJoin: `\n`,
         /** Whether to check cardInjections against given Tavern jailbreak and filtering duplicate lines */
-        removeDuplicatesFromTavern: true,
+        duplicatesRemoveFromTavern: true,
         /** Whether jailbreak duplicates are checked line by line, not recommended, especially if your jbs have short, non-specific, lines */
-        removeDuplicatesFromTavernByLine: false,
+        duplicatesRemoveFromTavernByLine: false,
       },
       /**
        * ## Game settings
        *
        * Those that make sense to be possibly user defined, rather than card defined, anyway
        * All these substitute, or add to, settings defined on the card
-       * (They substitute or add based on `mechanics_config_overwrite` below)
+       * (They substitute or add based on `mechanics_merge_modes` below)
        * Be careful to not break cards
        */
-      mechanics_config_overwrite: {
+      mechanics_merge_modes: {
         // When the card has the same setting: 'overwrite' uses yours, '' the one of the card, and 'add' both together
         'number': 'overwrite',
         'string': 'overwrite',
@@ -362,7 +363,7 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
       mechanics: {
         stats: {
           quests: {
-            filteredNames: [
+            namesFiltered: [
               "Caution",
               "Error",
               "Warning",
@@ -398,19 +399,19 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
     // # Prompt formatting
     results: {
       /** Get game data only from assistant */
-      onlyAssistant: true,
+      assistantOnly: true,
       /** If a single message has multiple code blocks, use only the last one when true */
-      onlyLast: false,
+      blockLastOnly: false,
 
       /** Whether to remove game/terminal/code block/results from chat history when prompting, downsides: confuse the model; upside: gain context tokens;
       Hunch is that this is extremely non-advised. I didn't even test this. */
-      removeResultBlocks: false,
+      resultBlocksRemove: false,
 
       /** keep the latest result block?
        * If you keep it, will it get confused by thinking those were the results of the entire chat up to now?
        * If you remove it, it will have examples to keep consistency...
        * I'd rather just keep them all, but it's a setting I guess. */
-      keepLastResultBlock: true,
+      resultBlocksKeepLast: true,
     },
 
     /** A second request to the AI after each reply, only for its results. A card with its own `reviewPrompt` always uses it */
@@ -428,15 +429,15 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
     /** What SillyTavern shows. The game server doesn't use it, and SillyTavern doesn't send it */
     ui: {
       /** Colors in the results of the replies, instead of the ones of a random programming language */
-      decorateResults: true,
+      resultsDecorate: true,
       /** List over the sheet, with what the last reply changed */
-      lastChanges: true,
+      changesLast: true,
       /** Warns when a line of the results looks like a stat, but couldn't be read */
-      unclearWarning: true,
+      warningUnclear: true,
       /** The main stats over the message box */
-      miniSheet: true,
+      sheetMini: true,
       /** Which ones, by their names. Empty chooses them by itself */
-      miniSheetStats: [],
+      sheetMiniStats: [],
       /** How full the context is, and how many turns fit before the next summary */
       contextMeter: true,
       /** The keys 1 to 9 pick a choice, when nothing is being written */

@@ -7,9 +7,10 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import defaults from '../../public/scripts/ara/config-default.js';
 import oldDefaults from '../../public/scripts/ara/config-old-defaults.js';
+import NAMES_OLD from '../../public/scripts/ara/config-old-names.js';
 import { SECTIONS, UNUSED } from '../../public/scripts/ara/config-fields.js';
 import {
-    createConfigStore, findProblems, getOverrides, getSetting, hashSetting, isSavedAsOverrides, listSettings, mergeConfig, parseConfigText, toSavedText, withoutOldDefaults,
+    createConfigStore, findProblems, getOverrides, getSetting, hashSetting, isSavedAsOverrides, listSettings, mergeConfig, namesUpdate, parseConfigText, toSavedText, withoutOldDefaults,
 } from '../../public/scripts/ara/config-store.js';
 
 const small = { url: 'a', summary: { enabled: false, turns: 2 }, words: ['x', 'y'], empty: {} };
@@ -299,7 +300,7 @@ test('the form has every setting, each once, and its regexes work', () => {
         if (field.regex) {
             [value].flat().forEach(regex => new RegExp(regex));
         } else {
-            assert.ok(!/regex(Start|End|es)?$/i.test(name) || name.endsWith('cropAfterMatchRegex'), `${name} should have regex: true`);
+            assert.ok(!/regex(Start|End|es)?$/i.test(name) || name.endsWith('cropAfterTexts'), `${name} should have regex: true`);
         }
         if (field.options) {
             assert.ok((Array.isArray(field.options) ? field.options : Object.keys(field.options)).includes(value), name);
@@ -309,5 +310,66 @@ test('the form has every setting, each once, and its regexes work', () => {
             assert.ok(!(shown < field.min) && !(shown > field.max), name);
         }
         assert.ok(field.type !== 'line' || !String(value).includes('\n'), name);
+    }
+});
+
+/** The default settings as an older version had them, with another value in each setting that has a new name */
+const withOldNames = () => NAMES_OLD.reduce((config, [path, nameNew]) => {
+    const pathOld = path.replace('*', 'default').split('.');
+    const pathNew = [...pathOld.slice(0, -1), nameNew];
+    const value = getSetting(defaults, pathNew);
+    const changed = typeof value === 'boolean' ? !value : Array.isArray(value) ? ['mine'] : typeof value === 'string' ? 'mine' : value === undefined ? ['mine'] : Object.fromEntries(Object.entries(value).map(([key, inside]) => [key, typeof inside === 'string' ? 'mine' : { ...inside, mine: 'x' }]));
+    const setIn = (inside, [key, ...rest]) => ({ ...inside, [key]: rest.length ? setIn(inside?.[key], rest) : changed });
+    return setIn(config, pathOld);
+}, {});
+
+test('every older name of a setting has a place in the new ones', () => {
+    for (const [path, nameNew] of NAMES_OLD) {
+        const parts = path.replace('*', 'default').split('.');
+        assert.strictEqual(getSetting(defaults, parts), undefined, path);
+        // This one is optional, it uses the one of the first line
+        if (nameNew !== 'lineLastFilterRegexes') {
+            assert.notStrictEqual(getSetting(defaults, [...parts.slice(0, -1), nameNew]), undefined, nameNew);
+        }
+    }
+});
+
+test('saved settings with the older names keep their values, in every layer', () => {
+    const old = withOldNames();
+    const before = JSON.stringify(old);
+    const now = namesUpdate(old);
+    assert.strictEqual(JSON.stringify(old), before);
+    assert.deepStrictEqual(namesUpdate(now), now);
+    assert.strictEqual(now.ui.sheetMini, !defaults.ui.sheetMini);
+    assert.strictEqual(now.summary.toastsDisable, !defaults.summary.toastsDisable);
+    assert.deepStrictEqual(now.models.default.summary.cropAfterTexts, ['mine']);
+    assert.deepStrictEqual(getOverrides(parseConfigText(toSavedText(old)), defaults), getOverrides(now, defaults));
+
+    const store = createConfigStore({ defaults });
+    const layers = { profiles: { p: { name: 'P', overrides: old } }, active: '', cards: { 'a.png': { overrides: old } } };
+    for (const saved of [{ ...old, $layers: layers }, parseConfigText(toSavedText({ ...old, $layers: layers }))]) {
+        store.load(saved);
+        // Under the other layers, the value of the default is a change too
+        const expected = getOverrides(now, defaults, true);
+        assert.deepStrictEqual(store.saved.$layers.profiles.p.overrides, expected);
+        assert.deepStrictEqual(store.saved.$layers.cards['a.png'].overrides, expected);
+        const { $layers: _, ...base } = store.saved;
+        assert.deepStrictEqual(base, getOverrides(now, defaults));
+        store.setContext({ hasChat: true, chat: { overrides: old } });
+        assert.strictEqual(store.config.results.blockLastOnly, !defaults.results.blockLastOnly);
+        store.setScope('chat');
+        assert.deepStrictEqual(store.overrides, expected);
+        store.setScope('all');
+    }
+    // In the file of a card
+    assert.strictEqual(store.toCardText(JSON.stringify(old)), store.toCardText(now));
+    assert.notStrictEqual(store.toCardText(old), '');
+    assert.deepStrictEqual(findProblems(now, defaults).filter(problem => !/lineLastFilterRegexes/.test(JSON.stringify(problem))), []);
+});
+
+test('with both names of a setting, the new one stays', () => {
+    assert.deepStrictEqual(namesUpdate({ ui: { miniSheet: false, sheetMini: true } }), { ui: { sheetMini: true } });
+    for (const odd of [{ ui: null }, { models: [] }, { models: { a: null, b: 5 } }, {}]) {
+        assert.deepStrictEqual(namesUpdate(odd), odd);
     }
 });

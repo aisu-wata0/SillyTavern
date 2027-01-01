@@ -49,7 +49,7 @@ export function drawSheet(sheet) {
     } else {
         element.replaceChildren(...(hasContent(sheet) ? [createNumbersList(sheet)] : []));
     }
-    find('#ARA-sheet-changes').replaceChildren(...[sheet && getSettings().lastChanges && createChangesList(sheet)].filter(Boolean));
+    find('#ARA-sheet-changes').replaceChildren(...[sheet && getSettings().changesLast && createChangesList(sheet)].filter(Boolean));
 }
 
 function setTool(tool) {
@@ -64,7 +64,7 @@ function setTool(tool) {
 
 /** The lines that the game wasn't sure about, if the player wants to know */
 function createUnclearList() {
-    const unclear = getSettings().unclearWarning ? current?.unclear ?? [] : [];
+    const unclear = getSettings().warningUnclear ? current?.unclear ?? [] : [];
     return unclear.length === 0 ? null : make('div', { className: 'ara-warning ara-unclear' }, icon('fa-circle-question'),
         make('div', {}, make('b', { textContent: 'Lines of the last reply that might be wrong' }), make('ul', {}, ...unclear.map(({ line, reason }) => make('li', {}, make('code', { textContent: line }), `: ${reason}`)))));
 }
@@ -126,7 +126,7 @@ export function updateSheet(game) {
     if (game.chat_id === getCurrentChatId()) {
         current = shown;
         showNew();
-        if (getSettings().unclearWarning && shown.unclear.length > 0) {
+        if (getSettings().warningUnclear && shown.unclear.length > 0) {
             toastr.warning(shown.unclear.map(({ line }) => line).join('\n'), 'Absolute RPG: These lines might be wrong, see the sheet', { escapeHtml: true, timeOut: 10000 });
         }
     }

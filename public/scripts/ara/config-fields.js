@@ -13,7 +13,7 @@ const SUMMARY = 'models.default.summary';
 const PROMPT = `${SUMMARY}.prompt`;
 const REVISION = `${PROMPT}.revision`;
 const REGEXES = 'summary.msg_regexes';
-const REMOVED = `${SUMMARY}.cardSections.remove_on_summary`;
+const REMOVED = `${SUMMARY}.cardSections.summaryRemove`;
 const INJECTION = 'game.injection';
 const seconds = { scale: 1000, unit: 'seconds', min: 1 };
 const tokens = { unit: 'tokens', min: 0, step: 1 };
@@ -24,12 +24,12 @@ const modes = { overwrite: 'Mine', '': 'The one of the card', add: 'Both togethe
 export const SECTIONS = [
     {
         title: 'What is shown', icon: 'fa-eye', fields: {
-            'ui.decorateResults': { label: 'Colors in the results', help: 'In the blocks with the stats of each reply. Only how they look changes, not the message.' },
-            'ui.lastChanges': { label: 'Changes of the last reply', help: 'A list over the sheet.' },
-            'ui.miniSheet': { label: 'Small sheet over the message box', help: 'So the main stats are visible with the panel closed.' },
-            'ui.miniSheetStats': { label: 'Stats of the small sheet', help: 'Like Health or Gold. Empty chooses the main ones.' },
+            'ui.resultsDecorate': { label: 'Colors in the results', help: 'In the blocks with the stats of each reply. Only how they look changes, not the message.' },
+            'ui.changesLast': { label: 'Changes of the last reply', help: 'A list over the sheet.' },
+            'ui.sheetMini': { label: 'Small sheet over the message box', help: 'So the main stats are visible with the panel closed.' },
+            'ui.sheetMiniStats': { label: 'Stats of the small sheet', help: 'Like Health or Gold. Empty chooses the main ones.' },
             'ui.contextMeter': { label: 'How full the context is', help: 'With about how many turns fit before the next summary. It\'s in the Summary tab, and in the small sheet.' },
-            'ui.unclearWarning': { label: 'Warn about lines that couldn\'t be read', help: 'When a line of the results looks like a stat, but the game couldn\'t tell what it does.' },
+            'ui.warningUnclear': { label: 'Warn about lines that couldn\'t be read', help: 'When a line of the results looks like a stat, but the game couldn\'t tell what it does.' },
             'ui.choiceKeys': { label: 'Keys 1 to 9 pick a choice', help: 'Only when you aren\'t writing anything.' },
         },
     },
@@ -42,10 +42,10 @@ export const SECTIONS = [
             'summary.bufferEstimatePad': { label: 'Growth of each summary', ...tokens, help: 'How much longer the next one can be.' },
             'summary.retryAttempts': { label: 'Attempts after a failure', min: 0, step: 1 },
             'summary.retryAttemptDelaySeconds': { label: 'Wait between attempts', unit: 'seconds', min: 0 },
-            'summary.disable_notification_toast': { label: 'Hide the notices of summaries' },
-            'summary.removeResultBlocks': { label: 'Leave the results out', help: 'The blocks with stats aren\'t sent when a summary is made. The sheet already has them.' },
-            'summary.removeAuthorsNote': { label: 'Leave the author\'s notes out' },
-            [`${SUMMARY}.include_card`]: { label: 'Send the card too', help: 'Without it, the summary doesn\'t repeat what the card says.' },
+            'summary.toastsDisable': { label: 'Hide the notices of summaries' },
+            'summary.resultBlocksRemove': { label: 'Leave the results out', help: 'The blocks with stats aren\'t sent when a summary is made. The sheet already has them.' },
+            'summary.authorsNoteRemove': { label: 'Leave the author\'s notes out' },
+            [`${SUMMARY}.cardInclude`]: { label: 'Send the card too', help: 'Without it, the summary doesn\'t repeat what the card says.' },
             'summary.preemptiveUserMsgEstimateLookback': { label: 'Your messages used to guess the next one', unit: 'messages', min: 0, step: 1, help: '0 uses all of them.' },
         },
     },
@@ -60,10 +60,10 @@ export const SECTIONS = [
     },
     {
         title: 'Game and prompt', icon: 'fa-dice-d20', fields: {
-            'results.onlyAssistant': { label: 'Only read the results of the AI', help: 'Results in your own messages don\'t count.' },
-            'results.onlyLast': { label: 'Only the last block of each reply', help: 'When a reply has more than one block of results.' },
-            'results.removeResultBlocks': { label: 'Remove old results from the prompt', help: 'Saves space, but the AI might forget how to write them.' },
-            'results.keepLastResultBlock': { label: 'But keep the last one', help: 'Only matters when the old ones are removed.' },
+            'results.assistantOnly': { label: 'Only read the results of the AI', help: 'Results in your own messages don\'t count.' },
+            'results.blockLastOnly': { label: 'Only the last block of each reply', help: 'When a reply has more than one block of results.' },
+            'results.resultBlocksRemove': { label: 'Remove old results from the prompt', help: 'Saves space, but the AI might forget how to write them.' },
+            'results.resultBlocksKeepLast': { label: 'But keep the last one', help: 'Only matters when the old ones are removed.' },
             'game.substitutions.cardNameToCharNameOnCard': { label: 'Use the character\'s name in the card', help: 'Instead of the name of the card, like "Sister RPG".' },
             'game.substitutions.cardNameToCharNameOnChat': { label: 'Use the character\'s name in the chat' },
             'game.mechanics.stats.quests.questAgeThreshold': { label: 'Quests are old after', unit: 'replies', min: 0, step: 1, help: 'Without any news of them. The AI isn\'t reminded of old quests, but they stay in the sheet. 0 turns it off.' },
@@ -117,10 +117,10 @@ export const SECTIONS = [
         title: 'Summaries: cleaning', icon: 'fa-broom', advanced: true, fields: {
             [`${SUMMARY}.summary_intro`]: { label: 'Before the summary, in the prompt' },
             [`${SUMMARY}.story_continuation`]: { label: 'After the summary, in the prompt' },
-            [`${SUMMARY}.firstLineFilterRegexes`]: { label: 'Removed from the first line', regex: true },
-            [`${SUMMARY}.firstLineFilter`]: { label: 'Titles removed from the first line', help: 'Like "Notes: ...".' },
-            [`${SUMMARY}.lastLineFilter`]: { label: 'Comments removed from the last line' },
-            [`${SUMMARY}.cropAfterMatchRegex`]: { label: 'The summary ends before', help: 'Texts, not regexes. For an AI that goes on writing as you.' },
+            [`${SUMMARY}.lineFirstFilterRegexes`]: { label: 'Removed from the first line', regex: true },
+            [`${SUMMARY}.lineFirstFilter`]: { label: 'Titles removed from the first line', help: 'Like "Notes: ...".' },
+            [`${SUMMARY}.lineLastFilter`]: { label: 'Comments removed from the last line' },
+            [`${SUMMARY}.cropAfterTexts`]: { label: 'The summary ends before', help: 'Texts, not regexes. For an AI that goes on writing as you.' },
             [`${REGEXES}.roles.user.ooc_bracket.regex`]: { label: 'Your messages: [notes]', regex: true },
             [`${REGEXES}.roles.user.ooc_bracket.substitute`]: { label: '[notes] are replaced by' },
             [`${REGEXES}.roles.user.ooc_parentheses.regex`]: { label: 'Your messages: (OOC: notes)', regex: true },
@@ -142,13 +142,13 @@ export const SECTIONS = [
         title: 'Where the sheet goes', icon: 'fa-syringe', advanced: true, fields: {
             [`${INJECTION}.format_user`]: { label: 'Your last message', help: '{statJailbreak} is the sheet, {cardJailbreaks} the instructions of the card, and {original} the message.' },
             [`${INJECTION}.format_system`]: { label: 'The last system message' },
-            [`${INJECTION}.skip_user`]: { label: 'Don\'t change your message' },
-            [`${INJECTION}.skip_system`]: { label: 'Don\'t change the system message' },
+            [`${INJECTION}.user_skip`]: { label: 'Don\'t change your message' },
+            [`${INJECTION}.system_skip`]: { label: 'Don\'t change the system message' },
             [`${INJECTION}.inject_before_if_exist`]: { label: 'Before this text, if it\'s there', regex: true, help: 'In the system message. It replaces the format above.' },
             [`${INJECTION}.inject_before_if_exist_regex_flags`]: { label: 'Flags of that text', type: 'line' },
             [`${INJECTION}.cardJailbreaksJoin`]: { label: 'Between the instructions of the card' },
-            [`${INJECTION}.removeDuplicatesFromTavern`]: { label: 'Skip instructions that SillyTavern already has' },
-            [`${INJECTION}.removeDuplicatesFromTavernByLine`]: { label: 'Compare them line by line', help: 'Not recommended with short lines.' },
+            [`${INJECTION}.duplicatesRemoveFromTavern`]: { label: 'Skip instructions that SillyTavern already has' },
+            [`${INJECTION}.duplicatesRemoveFromTavernByLine`]: { label: 'Compare them line by line', help: 'Not recommended with short lines.' },
         },
     },
     {
@@ -164,19 +164,19 @@ export const SECTIONS = [
     },
     {
         title: 'Cards', icon: 'fa-code', advanced: true, fields: {
-            're_game_pattern': { label: 'Where the game is in the card', regex: true },
-            'game.mechanics_config_overwrite.number': { label: 'Numbers that the card also has', type: 'select', options: modes, help: 'When you and the card have the same game setting.' },
-            'game.mechanics_config_overwrite.string': { label: 'Texts that the card also has', type: 'select', options: modes },
-            'game.mechanics_config_overwrite.boolean': { label: 'Switches that the card also has', type: 'select', options: { overwrite: modes.overwrite, '': modes[''] } },
-            'game.mechanics_config_overwrite.list': { label: 'Lists that the card also has', type: 'select', options: { concat_no_dupe: 'Both, without repeating', concat: 'Both', overwrite: modes.overwrite, '': modes[''] } },
-            'game.mechanics.stats.quests.filteredNames': { label: 'Names that aren\'t quests', regex: true },
+            'game_regex': { label: 'Where the game is in the card', regex: true },
+            'game.mechanics_merge_modes.number': { label: 'Numbers that the card also has', type: 'select', options: modes, help: 'When you and the card have the same game setting.' },
+            'game.mechanics_merge_modes.string': { label: 'Texts that the card also has', type: 'select', options: modes },
+            'game.mechanics_merge_modes.boolean': { label: 'Switches that the card also has', type: 'select', options: { overwrite: modes.overwrite, '': modes[''] } },
+            'game.mechanics_merge_modes.list': { label: 'Lists that the card also has', type: 'select', options: { concat_no_dupe: 'Both, without repeating', concat: 'Both', overwrite: modes.overwrite, '': modes[''] } },
+            'game.mechanics.stats.quests.namesFiltered': { label: 'Names that aren\'t quests', regex: true },
         },
     },
 ];
 
 /** Settings that nothing reads yet. They're only shown if the player changed them */
 export const UNUSED = [
-    're_config_pattern',
+    'config_regex',
     'models.default.user',
     'models.default.assistant',
     'models.put_your_model_name_here',

@@ -19,8 +19,8 @@ export function createMiniSheet({ onClick }) {
         return stat;
     };
     return {
-        update: (game, { miniSheet, miniSheetStats, contextMeter }) => {
-            const parts = game && miniSheet ? [...getMainNumbers(game.sheet, miniSheetStats).map(createStat), contextMeter && createContextMeter(game.context, { isSmall: true })].filter(Boolean) : [];
+        update: (game, { sheetMini, sheetMiniStats, contextMeter }) => {
+            const parts = game && sheetMini ? [...getMainNumbers(game.sheet, sheetMiniStats).map(createStat), contextMeter && createContextMeter(game.context, { isSmall: true })].filter(Boolean) : [];
             element.hidden = parts.length === 0;
             element.replaceChildren(...parts);
         },

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import config_default from '../../public/scripts/ara/config-default.js';
-import { getOverrides, hashSetting, isSavedAsOverrides, listSettings, parseConfigText, toSavedText, withoutOldDefaults } from '../../public/scripts/ara/config-store.js';
+import { getOverrides, hashSetting, isSavedAsOverrides, namesUpdate, listSettings, parseConfigText, toSavedText, withoutOldDefaults } from '../../public/scripts/ara/config-store.js';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const script = read('../../public/script.js');
@@ -46,7 +46,7 @@ test('the config comes from the settings, or from the copy in the browser, or is
     const start = (settings, stored = {}) => {
         const overrides = [];
         const page = load(openai, ['ARA_readSavedConfig', 'ARA_loadSavedConfig', 'loadAbsoluteRPGAdventureSettings'], {
-            ARA_configStore: { load: value => overrides.push(value) }, isSavedAsOverrides, parseConfigText, withoutOldDefaults, getOverrides,
+            ARA_configStore: { load: value => overrides.push(value) }, isSavedAsOverrides, namesUpdate, parseConfigText, withoutOldDefaults, getOverrides,
             ARA_config_default: { url: 'new', a: 1 }, ARA_CONFIG_OLD_DEFAULTS: { a: [hashSetting(0)] }, ARA_SERVER_URL: 'new', ARA_SERVER_URLS_OLD: ['old'],
             ARA_msg_suffix: '', console: { error() {} },
             localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
