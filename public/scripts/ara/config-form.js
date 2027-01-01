@@ -72,11 +72,12 @@ const CONTROLS = {
         return { ...control, read };
     },
     select: ({ options }) => {
+        const names = Array.isArray(options) ? Object.fromEntries(options.map(option => [option, option])) : options;
         const input = make('select', { className: 'text_pole' });
         return {
             element: input, input,
             show: (value) => {
-                input.replaceChildren(...[...new Set([...options, value])].map(option => make('option', { value: option, textContent: option })));
+                input.replaceChildren(...[...new Set([...Object.keys(names), value])].map(option => make('option', { value: option, textContent: names[option] ?? option })));
                 input.value = value;
             },
             read: () => input.value,
@@ -179,7 +180,10 @@ function getType(field, value) {
 }
 
 /** How a default is written in the title of its undo button */
-function describe(value, { scale = 1, unit = '' }) {
+function describe(value, { scale = 1, unit = '', options }) {
+    if (options && !Array.isArray(options) && options[value]) {
+        return options[value];
+    }
     if (value === undefined) {
         return 'none, it will be removed';
     }

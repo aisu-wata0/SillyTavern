@@ -302,7 +302,7 @@ test('the form has every setting, each once, and its regexes work', () => {
             assert.ok(!/regex(Start|End|es)?$/i.test(name) || name.endsWith('cropAfterMatchRegex'), `${name} should have regex: true`);
         }
         if (field.options) {
-            assert.ok(field.options.includes(value), name);
+            assert.ok((Array.isArray(field.options) ? field.options : Object.keys(field.options)).includes(value), name);
         }
         if (typeof value === 'number') {
             const shown = Number((value / (field.scale ?? 1)).toPrecision(12));

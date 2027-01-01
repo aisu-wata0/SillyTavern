@@ -3,7 +3,7 @@
  * A setting that isn't here still appears, in "Others", with the name that it has in the JSON.
  *
  * - `help`: short explanation, under the name
- * - `type`: only when the value doesn't say it. `line` is a text without line breaks, `select` has `options`
+ * - `type`: only when the value doesn't say it. `line` is a text without line breaks, `select` has `options`, a list or `{ value: name }`
  * - `scale`, `unit`: the value is shown divided by `scale`, e.g. milliseconds as seconds
  * - `min`, `max`, `step`: of numbers, as they're shown. `step: 1` only accepts whole numbers
  * - `regex`: each text has to be a regex that works
@@ -19,6 +19,7 @@ const seconds = { scale: 1000, unit: 'seconds', min: 1 };
 const tokens = { unit: 'tokens', min: 0, step: 1 };
 const percent = { scale: 0.01, unit: '%', min: 0, max: 90 };
 const efforts = ['low', 'medium', 'high'];
+const modes = { overwrite: 'Mine', '': 'The one of the card', add: 'Both together' };
 
 export const SECTIONS = [
     {
@@ -65,6 +66,8 @@ export const SECTIONS = [
             'results.keepLastResultBlock': { label: 'But keep the last one', help: 'Only matters when the old ones are removed.' },
             'game.substitutions.cardNameToCharNameOnCard': { label: 'Use the character\'s name in the card', help: 'Instead of the name of the card, like "Sister RPG".' },
             'game.substitutions.cardNameToCharNameOnChat': { label: 'Use the character\'s name in the chat' },
+            'game.mechanics.stats.quests.questAgeThreshold': { label: 'Quests are old after', unit: 'replies', min: 0, step: 1, help: 'Without any news of them. The AI isn\'t reminded of old quests, but they stay in the sheet. 0 turns it off.' },
+            'game.mechanics.stats.quests.questCountLimit': { label: 'Most open quests', unit: 'quests', min: 0, step: 1, help: 'With more than this, the ones without news for longer are old too. 0 turns it off.' },
             'userName': { label: 'Your name, if there\'s none', type: 'line' },
         },
     },
@@ -162,6 +165,10 @@ export const SECTIONS = [
     {
         title: 'Cards', icon: 'fa-code', advanced: true, fields: {
             're_game_pattern': { label: 'Where the game is in the card', regex: true },
+            'game.mechanics_config_overwrite.number': { label: 'Numbers that the card also has', type: 'select', options: modes, help: 'When you and the card have the same game setting.' },
+            'game.mechanics_config_overwrite.string': { label: 'Texts that the card also has', type: 'select', options: modes },
+            'game.mechanics_config_overwrite.boolean': { label: 'Switches that the card also has', type: 'select', options: { overwrite: modes.overwrite, '': modes[''] } },
+            'game.mechanics_config_overwrite.list': { label: 'Lists that the card also has', type: 'select', options: { concat_no_dupe: 'Both, without repeating', concat: 'Both', overwrite: modes.overwrite, '': modes[''] } },
             'game.mechanics.stats.quests.filteredNames': { label: 'Names that aren\'t quests', regex: true },
         },
     },
@@ -173,11 +180,6 @@ export const UNUSED = [
     'models.default.user',
     'models.default.assistant',
     'models.put_your_model_name_here',
-    'game.mechanics.stats.quests.questAgeThreshold',
-    'game.mechanics.stats.quests.questCountLimit',
-    'game.mechanics_config_overwrite.number',
-    'game.mechanics_config_overwrite.string',
-    'game.mechanics_config_overwrite.list',
     'game.sheet.style',
     'summary.msg_regexes.roles.system',
     'summary.msg_regexes.all',

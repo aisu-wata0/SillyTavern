@@ -352,11 +352,12 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
        * Be careful to not break cards
        */
       mechanics_config_overwrite: {
+        // When the card has the same setting: 'overwrite' uses yours, '' the one of the card, and 'add' both together
         'number': 'overwrite',
         'string': 'overwrite',
-        'list': 'concat',
-        // '', 'overwrite', 'add', 'concat',
-        // '' will ignore matches and do nothing
+        'boolean': 'overwrite',
+        // 'concat_no_dupe' adds what the card doesn't have, 'concat' adds all of it, 'overwrite' and '' are like above
+        'list': 'concat_no_dupe',
       },
       mechanics: {
         stats: {
@@ -379,10 +380,10 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
               "\\d+",
             ],
 
-            /** (NOT implemented) TODO Auto abandon quests TOO old (measured by prompt number) */
-            questAgeThreshold: 40,
-            /** (NOT implemented) TODO Auto abandon oldest quests when you have too many */
-            questCountLimit: 40,
+            /** Replies without news of a quest until it's old. The AI isn't reminded of old quests, but they stay in the sheet, and come back with any news. 0 turns it off */
+            questAgeThreshold: 0,
+            /** With more open quests than this, the ones with the oldest news are old too. 0 turns it off */
+            questCountLimit: 0,
           },
         },
       },
