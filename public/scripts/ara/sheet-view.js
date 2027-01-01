@@ -5,6 +5,7 @@ import { eventSource, event_types } from '../events.js';
 import { contextMeterCreate } from './context-meter.js';
 import { button, icon, make, pressedSet } from './dom.js';
 import { miniSheetCreate } from './mini-sheet.js';
+import { noticeShow } from './notices.js';
 import { panelOpenTab, panelShowHasSheet } from './panel.js';
 import { questLogCreate } from './quest-log.js';
 import { changesGet, numbersGet, toSavedSheet } from './sheet-data.js';
@@ -127,7 +128,7 @@ export function sheetUpdate(game) {
         current = shown;
         showNew();
         if (getSettings().warningUnclear && shown.unclear.length > 0) {
-            toastr.warning(shown.unclear.map(({ line }) => line).join('\n'), 'Absolute RPG: These lines might be wrong, see the sheet', { escapeHtml: true, timeOut: 10000 });
+            noticeShow('warning', ['These lines might be wrong:', ...shown.unclear.map(({ line }) => line)].join('\n'), { slot: 'unclear', actions: ['sheet'] });
         }
     }
 }

@@ -131,11 +131,25 @@ function tabSelect(name) {
     }
 }
 
-/** Opens the panel in one of its tabs */
-export function panelOpenTab(name) {
+function panelOpen() {
     if (!find('#ara-panel').classList.contains('openDrawer')) {
         find('#AraDrawerIcon').click();
     }
+}
+
+/** Opens the panel in what it says of the login and the game server, and asks if it's online */
+export function panelOpenServer() {
+    panelOpen();
+    if (find('#ARA-details').hidden) {
+        find('#ARA-server').click();
+    } else {
+        serverCheck(getServerUrl());
+    }
+}
+
+/** Opens the panel in one of its tabs */
+export function panelOpenTab(name) {
+    panelOpen();
     find(`#ara-panel [role="tab"][data-tab="${name}"]`).click();
 }
 

@@ -7,8 +7,9 @@ import { chat, displayVersion, getCurrentChatId, isGenerating } from '../../scri
 import { eventSource, event_types } from '../events.js';
 import { oai_settings } from '../openai.js';
 import { download } from '../utils.js';
-import { errorGetText, logError, toastShow } from './log.js';
+import { errorGetText, logError } from './log.js';
 import { loginGet } from './login.js';
+import { noticeShow } from './notices.js';
 import { isPrivateField, secretsFind } from './private-fields.js';
 import { serverConfigGet } from './server.js';
 
@@ -140,6 +141,13 @@ function textIsSame(a, b) {
     return clean(a) === clean(b);
 }
 
+/** The one that has this key, or null */
+async function captureRead(key) {
+    await saving;
+    const text = await captures.getItem(key);
+    return text ? captureParse(text) : null;
+}
+
 /** The one of this message, or null. Two replies can have the same text, so it's only used in the same chat */
 async function captureFind(message, chat_id) {
     await saving;
@@ -202,31 +210,33 @@ function captureGetFile(capture, message) {
     };
 }
 
-/** Downloads what made the last reply of this chat */
-export async function captureDownload() {
+/** Downloads what made the last reply of this chat, or the one that started at `started` */
+export async function captureDownload(started = null) {
     if (isGenerating()) {
-        toastShow('warning', 'Wait until the reply is finished');
+        noticeShow('warning', 'Wait until the reply is finished');
         return;
     }
     try {
-        const message = chat.findLast(({ is_user, is_system }) => !is_user && !is_system);
         const chat_id = getCurrentChatId();
-        const capture = message && chat_id ? await captureFind(message, chat_id) : null;
+        const ofNotice = started && chat_id ? await captureRead(`${started} ${chat_id}`) : null;
+        // The reply of an old notice can have another swipe now, so its text is the one of the capture
+        const message = ofNotice ? { mes: ofNotice.reply?.final } : chat.findLast(({ is_user, is_system }) => !is_user && !is_system);
+        const capture = ofNotice ?? (!started && message && chat_id ? await captureFind(message, chat_id) : null);
         if (!capture) {
-            toastShow('warning', `Nothing was saved, the prompt of the last reply isn't in this browser. It only has the last ${CAPTURES_MAX} replies that were written in it with the RPG on`);
+            noticeShow('warning', `Nothing was saved, the prompt of ${started ? 'that' : 'the last'} reply isn't in this browser. It only has the last ${CAPTURES_MAX} replies that were written in it with the RPG on`);
             return;
         }
         const file = captureGetFile(capture, message);
         download(JSON.stringify(file, null, 2), `ARA capture ${capture.started.replaceAll(':', '-').slice(0, 19)}.json`, 'application/json');
         const warning = 'It has the whole prompt, with the card and the story, but not your keys or login.';
         if (file.missing.length > 0) {
-            toastShow('warning', `The prompt was downloaded, but it isn't complete. Missing: ${file.missing.join(' ')} ${warning}`, { timeOut: 15000 });
+            noticeShow('warning', `The prompt was downloaded, but it isn't complete. Missing: ${file.missing.join(' ')} ${warning}`, { timeOut: 15000 });
         } else {
-            toastShow('success', `The prompt was downloaded. ${warning}`);
+            noticeShow('success', `The prompt was downloaded. ${warning}`);
         }
     } catch (error) {
         logError(error);
-        toastShow('error', `The prompt couldn't be captured: ${errorGetText(error)}`);
+        noticeShow('error', `The prompt couldn't be captured: ${errorGetText(error)}`);
     }
 }
 
@@ -239,7 +249,7 @@ async function capturesDeleteOf(chat_id) {
 }
 
 export function captureInit() {
-    document.querySelector('#ARA_button_capture').addEventListener('click', captureDownload);
+    document.querySelector('#ARA_button_capture').addEventListener('click', () => captureDownload());
     eventSource.on(event_types.CHAT_DELETED, capturesDeleteOf);
     eventSource.on(event_types.GROUP_CHAT_DELETED, capturesDeleteOf);
 }

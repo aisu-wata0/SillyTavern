@@ -42,19 +42,13 @@ test('the game server gets the chat of the group or of the character, and nothin
     assert.deepStrictEqual(await ask({}), [undefined, undefined]);
 });
 
-const toastsCreate = () => {
-    const toasts = [];
-    globalThis.toastr = Object.fromEntries(['info', 'success', 'warning', 'error'].map(type => [type, (text) => toasts.push(`${type}: ${text}`)]));
-    return toasts;
-};
-
 test('the config comes from the settings, or from the copy in the browser, or is the default', async () => {
     globalThis.document = { body: { classList: { toggle() { } } } };
     const start = async (text, values = {}) => {
         globalThis.localStorage = localStorageCreate(values);
         const config = await pageLoad('player-config.js', {
             'ara/config-default.js': { default: { a: 1, url: 'of the file', ui: {} } },
-            'ara/sheet-view.js': {}, 'ara/result-blocks.js': {}, 'ara/panel.js': {},
+            'ara/sheet-view.js': {}, 'ara/result-blocks.js': {}, 'ara/panel.js': {}, 'ara/notices.js': {},
             'ara/config-old-defaults.js': { default: { a: [settingGetHash(0)] } },
         });
         config.configLoad(text);
@@ -101,14 +95,17 @@ test('long replies with blacklisted words are accepted from a length that can be
 
 /** Opens the page at an address, with what the browser has saved. Returns the login file and what it did */
 async function loginOpen({ hash = '', values = {}, user = { id: 7, global_name: 'Mary' } } = {}) {
-    const seen = { shown: [], toasts: toastsCreate(), address: null };
+    const seen = { shown: [], toasts: [], address: null };
     globalThis.localStorage = localStorageCreate(values);
     globalThis.window = {
         location: { hash, pathname: '/', search: '?a=1' },
         history: { state: null, replaceState: (_state, _title, url) => { seen.address = url; } },
     };
     globalThis.fetch = async () => user ? { ok: true, status: 200, json: async () => user } : { ok: false, status: 401, json: async () => ({ message: '401: Unauthorized' }) };
-    const login = await pageLoad('login.js', { 'ara/panel.js': { panelShowLogin: (state) => seen.shown.push(state) } });
+    const login = await pageLoad('login.js', {
+        'ara/panel.js': { panelShowLogin: (state) => seen.shown.push(state) },
+        'ara/notices.js': { noticeShow: (type, text, { actions }) => seen.toasts.push(`${type}: ${text} (${actions})`) },
+    });
     await login.loginInit();
     return { ...seen, ...login, values };
 }
@@ -145,10 +142,10 @@ test('an old login is deleted, also if the page was open when it expired', async
     }
     const old = await loginOpen({ values: savedLogin(inHours(-1)) });
     assert.strictEqual(old.loginGet(), null);
-    assert.strictEqual(old.toasts.length, 1);
+    assert.deepStrictEqual(old.toasts, ['warning: Your Discord login expired (login)']);
     // What older versions left
     const broken = await loginOpen({ values: { 'ARA.accessToken': 'null', 'ARA.id': 'undefined' } });
-    assert.throws(() => broken.loginRequire(), /aren't logged in/);
+    assert.throws(() => broken.loginRequire(), { message: /aren't logged in/, action: 'login' });
 });
 
 /** One request to a server that answers with `answer`, a function gets the signal */
@@ -175,8 +172,9 @@ test('every request to the game server has the login, the settings that it needs
 });
 
 test('what goes wrong with the game server is told in words', async () => {
-    await assert.rejects(ask(jsonAnswer(400, { error: 'Not a number', id: 'gold' })), { message: 'Not a number', id: 'gold', status: 400 });
-    await assert.rejects(ask(() => { throw new TypeError('Failed to fetch'); }), { message: 'The game server doesn\'t answer', status: 0 });
+    await assert.rejects(ask(jsonAnswer(400, { error: 'Not a number', id: 'gold' })), { message: 'Not a number', id: 'gold', status: 400, action: undefined });
+    await assert.rejects(ask(() => { throw new TypeError('Failed to fetch'); }), { message: 'The game server doesn\'t answer', status: 0, action: 'server' });
+    await assert.rejects(ask(jsonAnswer(401, { error: 'Login again' })), { action: 'login' });
     // Also if only the start of the answer came
     await assert.rejects(ask(untilAborted), /didn't answer in 0 seconds/);
     await assert.rejects(ask((signal) => ({ ok: true, status: 200, json: () => untilAborted(signal) })), /didn't answer/);

@@ -42,7 +42,7 @@ export const SECTIONS = [
             'summary.bufferEstimatePad': { label: 'Growth of each summary', ...tokens, help: 'How much longer the next one can be.' },
             'summary.retryAttempts': { label: 'Attempts after a failure', min: 0, step: 1 },
             'summary.retryAttemptDelaySeconds': { label: 'Wait between attempts', unit: 'seconds', min: 0 },
-            'summary.toastsDisable': { label: 'Hide the notices of summaries' },
+            'summary.toastsDisable': { label: 'Hide the notices of summaries', help: 'They\'re still in the list of the bell.' },
             'summary.resultBlocksRemove': { label: 'Leave the results out', help: 'The blocks with stats aren\'t sent when a summary is made. The sheet already has them.' },
             'summary.authorsNoteRemove': { label: 'Leave the author\'s notes out' },
             [`${SUMMARY}.cardInclude`]: { label: 'Send the card too', help: 'Without it, the summary doesn\'t repeat what the card says.' },

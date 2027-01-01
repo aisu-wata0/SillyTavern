@@ -28,6 +28,11 @@ export class ServerError extends Error {
         /** The stat that is wrong, see `/statEdit` */
         this.id = data.id;
     }
+
+    /** What the player can do about it, see `noticesInit` */
+    get action() {
+        return { 0: 'server', 401: 'login', 404: 'server' }[this.status];
+    }
 }
 
 /** The settings of the player that the server needs, with the ones of SillyTavern */

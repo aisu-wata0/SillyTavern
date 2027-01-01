@@ -42,7 +42,8 @@ async function start({ ai = [], server = [], config = {} } = {}) {
         'ara/ai-request.js': { AiError, aiAsk: async (body, signal) => { seen.asked.push(body); return await answer(ai, signal); } },
         'ara/server.js': { ServerError, serverRequest: async (path, body, { signal }) => { seen.sent.push({ path, ...body }); return await answer(server, signal); } },
         'ara/player-config.js': { configGet: () => ({ summary: { retryAttempts: 2, retryAttemptDelaySeconds: 0.001, preemptive: true, ...config } }) },
-        'ara/log.js': { logDebug() { }, logWarn() { }, toastShow: (type, text) => seen.toasts.push(`${type}: ${text}`), errorGetText: (error) => String(error?.message ?? error).split('\n')[0] },
+        'ara/log.js': { logDebug() { }, logWarn() { }, errorGetText: (error) => String(error?.message ?? error).split('\n')[0] },
+        'ara/notices.js': { noticeShow: (type, text, { isHidden, actions }) => isHidden || seen.toasts.push(`${type}: ${text}${actions?.length ? ` (${actions})` : ''}`) },
         'ara/summary-view.js': { summaryShow: (view) => { seen.view = view; }, summaryViewInit: (on) => { controls = on; } },
     });
     page.summariesInit();
@@ -140,7 +141,7 @@ test('a problem ahead of time is only one warning', async () => {
     await summaryMakeAhead({ promptPreemptive: { game: { error: 'x' } } });
     await summaryMakeAhead(undefined);
     assert.equal(seen.toasts.length, 1);
-    assert.match(seen.toasts[0], /^warning: .*ahead of time\. no$/);
+    assert.match(seen.toasts[0], /^warning: .*ahead of time\. no \(summary\)$/);
 });
 
 test('the player can change, delete and write again a saved one, whatever is shown meanwhile', async () => {
@@ -181,7 +182,7 @@ test('a change that the server refuses is not lost', async () => {
     controls.save();
     await settle();
     assert.equal(seen.view.shown.draft, 'mine');
-    assert.deepEqual(seen.toasts, ['error: The summary wasn\'t saved. The game server doesn\'t answer']);
+    assert.deepEqual(seen.toasts, ['error: The summary wasn\'t saved. The game server doesn\'t answer (summary)']);
 });
 
 test('the tab follows the open chat', async () => {

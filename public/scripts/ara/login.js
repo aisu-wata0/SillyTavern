@@ -1,5 +1,6 @@
 /** The login with Discord, that the game server asks for. Discord returns it in the address of the page, and it's kept in the browser */
-import { logDebug, logError, toastShow } from './log.js';
+import { logDebug, logError } from './log.js';
+import { noticeShow } from './notices.js';
 import { panelShowLogin } from './panel.js';
 
 const FIELDS = ['id', 'accessToken', 'tokenType', 'expiresIn', 'expiresAt'];
@@ -55,7 +56,7 @@ function loginTakeFromAddress() {
     const rest = fragment.toString();
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + (rest && `#${rest}`));
     if (problem) {
-        toastShow('warning', `Discord didn't log you in: ${problem}`);
+        noticeShow('warning', `Discord didn't log you in: ${problem}`, { actions: ['login'] });
         return null;
     }
     return taken;
@@ -100,7 +101,8 @@ export function loginGet() {
 export function loginRequire() {
     const found = loginGet();
     if (!found) {
-        throw new Error(isExpired ? 'Your Discord login expired. Log in again in the RPG panel' : 'You aren\'t logged in. Log in with Discord in the RPG panel');
+        const error = new Error(isExpired ? 'Your Discord login expired. Log in again' : 'You aren\'t logged in. Log in with Discord');
+        throw Object.assign(error, { action: 'login' });
     }
     return found;
 }
@@ -122,6 +124,6 @@ export async function loginInit() {
     loginGet();
     loginShow();
     if (isExpired) {
-        toastShow('warning', 'Your Discord login expired. Log in again in the RPG panel');
+        noticeShow('warning', 'Your Discord login expired', { actions: ['login'] });
     }
 }

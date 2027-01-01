@@ -1,9 +1,6 @@
-/** What the RPG tells the player, and the console. Everything is shown as text, because it can come from the game server or a card */
+/** What the RPG writes in the console of the browser. `notices.js` tells things to the player */
 
 const TITLE = 'Absolute RPG';
-
-/** `type` is "info", "success", "warning" or "error" */
-export const toastShow = (type, text, options = {}) => toastr[type](text, TITLE, { escapeHtml: true, ...options });
 
 export const logDebug = (...parts) => console.debug(`${TITLE}:`, ...parts);
 export const logWarn = (...parts) => console.warn(`${TITLE}:`, ...parts);

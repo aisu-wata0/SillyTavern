@@ -107,8 +107,7 @@ async function run({
         });
         return { ok: true, body: { pipeThrough() { } } };
     };
-    const toast = (type) => (...parts) => type === 'error' ? seen.errors.push(parts[0]) : seen.toasts.push([type, ...parts]);
-    Object.assign(globalThis, { fetch, toastr: { success: toast('success'), info: toast('info'), warning: toast('warning'), error: toast('error') } });
+    Object.assign(globalThis, { fetch });
     const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings } };
     const ofPage = {
         oai_settings: { continue_postfix: ' ' },
@@ -130,6 +129,10 @@ async function run({
         'ara/player-config.js': { rpgIsOn: () => enabled, configGet: () => config, configGetForServer: () => ({}) },
         'ara/sheet-view.js': { sheetUpdate: (game) => seen.shown.push(game) },
         'ara/summaries.js': { summariesUpdate() { }, summariesWait: async () => { }, summaryMakeAhead: () => { seen.summaries += 1; }, summaryMakeForPrompt: async () => assert.fail(), ...page.summaries },
+        'ara/notices.js': {
+            noticeShow: (type, text, options) => type === 'error' ? seen.errors.push(text) : seen.toasts.push([type, text, options]),
+            noticeClose() { }, noticesReplyStart() { },
+        },
         ...page.fakes,
     };
     const { turnStart } = await pageLoad('turn.js', fakes);
@@ -315,7 +318,7 @@ test('one toast tells what was repaired, without HTML', async () => {
     const repaired = { type: 'cut', status: 'repaired', text: 'It was closed. <img src=x>' };
     const notApplied = { type: 'unclear', status: 'not_applied', text: 'It is not clear.' };
     const info = await runBoth({ repairs: [repaired] });
-    assert.deepStrictEqual(info.toasts, [['info', repaired.text, 'Absolute RPG', { escapeHtml: true, timeOut: 5000 }]]);
+    assert.deepStrictEqual(info.toasts, [['info', repaired.text, { slot: 'results', chat_id: 'chat', started: '2027-01-01T10:00:00.000Z', actions: [] }]]);
     const warning = await runBoth({ repairs: [repaired, notApplied] });
     assert.deepStrictEqual(warning.toasts.map(([type, text]) => [type, text]), [['warning', `${repaired.text} ${notApplied.text}`]]);
     for (const repairs of [undefined, null, [], 'text', [null, {}, { text: 5 }]]) {

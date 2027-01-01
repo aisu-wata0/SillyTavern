@@ -1,6 +1,7 @@
 /** Draws the text of a sheet: Markdown with the HTML of the card, which can be of anyone */
 import { DOMPurify, hljs, showdown } from '../../lib.js';
-import { logError, toastShow } from './log.js';
+import { logError } from './log.js';
+import { noticeShow } from './notices.js';
 
 let converter = null;
 
@@ -31,7 +32,7 @@ function codeAddCopyButton(element) {
     const text = element.innerText;
     copyButton.addEventListener('pointerup', async () => {
         await navigator.clipboard.writeText(text);
-        toastShow('info', 'Copied!', { timeOut: 1000 });
+        noticeShow('info', 'Copied!', { timeOut: 1000, isKept: false });
     });
     element.append(copyButton);
 }

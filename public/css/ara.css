@@ -867,3 +867,125 @@ textarea.ara-json {
         height: 24px;
     }
 }
+
+/* The notices over the page, in the ones of toastr */
+#toast-container > .ara-notice {
+    overflow-y: auto;
+    max-height: 50vh;
+    max-height: 50dvh;
+}
+
+#toast-container > .ara-notice.toast-error {
+    cursor: auto;
+}
+
+.ara-notice .toast-message p {
+    margin: 4px 0 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.ara-notice-close {
+    float: right;
+    margin: -6px -6px 0 4px;
+    padding: 6px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.ara-notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ara-notice-actions .ara-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    padding: 4px 8px;
+    white-space: nowrap;
+    margin: 0;
+    border-color: #fff8;
+    background-color: #0005;
+    color: #fff;
+}
+
+/* The bell and its list */
+#ARA_button_notices.ara-has-problems {
+    border-color: #e29325;
+}
+
+#ARA_button_notices span:empty {
+    display: none;
+}
+
+#ARA-notices {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    max-height: 50%;
+}
+
+#ARA-notices > div {
+    justify-content: flex-start;
+    margin: 0 0 6px;
+}
+
+#ARA-notices h4 {
+    flex: 1;
+}
+
+#ARA-notices-list {
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ara-notice-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 0;
+    border-top: 1px solid var(--SmartThemeBorderColor);
+}
+
+.ara-notice-item > i {
+    margin-top: 3px;
+    opacity: 0.7;
+}
+
+.ara-notice-warning > i {
+    color: #e29325;
+    opacity: 1;
+}
+
+.ara-notice-error > i {
+    color: #e5534b;
+    opacity: 1;
+}
+
+.ara-notice-item > div {
+    flex: 1;
+    min-width: 0;
+}
+
+.ara-notice-item small {
+    opacity: 0.75;
+    overflow-wrap: anywhere;
+}
+
+.ara-notice-item p {
+    margin: 2px 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.ara-notice-item .ara-toolbar:empty {
+    display: none;
+}

@@ -7,7 +7,8 @@ import { eventSource, event_types } from '../events.js';
 import { Popup } from '../popup.js';
 import { controllerCreateFrom, promiseStopWith } from './abort.js';
 import { AiError, aiAsk } from './ai-request.js';
-import { errorGetText, logDebug, logWarn, toastShow } from './log.js';
+import { errorGetText, logDebug, logWarn } from './log.js';
+import { noticeShow } from './notices.js';
 import { configGet } from './player-config.js';
 import { privateFieldsRestore } from './private-fields.js';
 import { ServerError, serverRequest } from './server.js';
@@ -27,6 +28,8 @@ class SummaryError extends Error {
         this.canTryAgain = Boolean(summaryAgain);
         this.isPart = Boolean(summaryPart && summary_request);
         this.request = summary_request ?? null;
+        // The player can write it there
+        this.action = 'summary';
     }
 }
 
@@ -90,7 +93,7 @@ function queueAdd(kind, signal, action) {
 export async function summariesWait(signal) {
     if (queueLength > 0) {
         // It's probably the one that this message needs, asking for another would be a waste
-        toastShow('info', 'Waiting for the summary that is being written');
+        noticeShow('info', 'Waiting for the summary that is being written', { slot: 'summary' });
     }
     while (queueLength > 0) {
         await promiseStopWith(queue, signal);
@@ -108,10 +111,11 @@ async function summaryBodyGet({ chat_id, summary }, signal) {
     return (await serverRequest('/summaryBody', { summary: { idxEndGlobal, messagesHash } }, { chat_id, signal })).body;
 }
 
-const noticeShow = (type, text) => configGet().summary.toastsDisable || toastShow(type, text);
+/** How it goes. If the player hides these, they're only in the list of the bell */
+const progressShow = (type, text, chat_id) => noticeShow(type, text, { slot: 'summary', chat_id, isHidden: Boolean(configGet().summary.toastsDisable), actions: type === 'success' ? ['summary'] : [] });
 
 async function summaryWrite(request, signal) {
-    noticeShow('info', `Writing the summary of ${request.summary.idxEndGlobal + 1} messages`);
+    progressShow('info', `Writing the summary of ${request.summary.idxEndGlobal + 1} messages`, request.chat_id);
     const text = await aiAsk(privateFieldsRestore(await summaryBodyGet(request, signal), request.chat_id), signal);
     signal.throwIfAborted();
     return text ?? '';
@@ -171,7 +175,7 @@ async function summaryMake(request, { isAhead = false, signal }) {
             return await summarySend(request, await summaryWrite(request, signal), { isAhead, signal });
         } catch (error) {
             if (!signal.aborted && error.isPart) {
-                noticeShow('info', 'The story is long, so it\'s summarized in parts. Writing the next one');
+                progressShow('info', 'The story is long, so it\'s summarized in parts. Writing the next one', request.chat_id);
                 retriesLeft = retries;
                 request = error.request;
                 continue;
@@ -189,7 +193,7 @@ async function summaryMake(request, { isAhead = false, signal }) {
                 // The AI or the server could be busy
                 await delayWait(signal);
             }
-            noticeShow('info', `The summary failed, trying again: ${errorGetText(error)}`);
+            progressShow('info', `The summary failed, trying again: ${errorGetText(error)}`, request.chat_id);
         }
     }
 }
@@ -197,7 +201,7 @@ async function summaryMake(request, { isAhead = false, signal }) {
 /** The one that a prompt needs. Returns the answer of the server, as the one of `/prompt` */
 export async function summaryMakeForPrompt(request, signal) {
     const data = await queueAdd('write', signal, (signalOfThis) => summaryMake(request, { signal: signalOfThis }));
-    noticeShow('success', 'The summary is ready');
+    progressShow('success', 'The summary is ready', request.chat_id);
     return data;
 }
 
@@ -209,10 +213,10 @@ export async function summaryMakeAhead(game) {
     }
     try {
         await queueAdd('write', null, (signal) => summaryMake(request, { isAhead: true, signal }));
-        noticeShow('success', 'The summary for your next message is ready');
+        progressShow('success', 'The summary for your next message is ready', request.chat_id);
     } catch (error) {
         logWarn('The summary wasn\'t made ahead of time', error);
-        toastShow('warning', `The summary for your next message wasn't made ahead of time. ${errorGetText(error)}`);
+        noticeShow('warning', `The summary for your next message wasn't made ahead of time. ${errorGetText(error)}`, { slot: 'summary', chat_id: request.chat_id, actions: [error.action ?? 'summary'] });
     }
 }
 
@@ -226,7 +230,7 @@ async function playerRun(kind, name, action) {
         await queueAdd(kind, null, action);
     } catch (error) {
         logWarn(name, error);
-        toastShow('error', `${name}. ${errorGetText(error)}`);
+        noticeShow('error', `${name}. ${errorGetText(error)}`, { actions: [error.action ?? 'summary'] });
     }
 }
 

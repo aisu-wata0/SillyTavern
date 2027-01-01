@@ -14,7 +14,8 @@ import { configFormCreate, settingsListCreate } from './config-form.js';
 import CONFIG_OLD_DEFAULTS from './config-old-defaults.js';
 import { configStoreCreate, overridesGet, isSavedAsOverrides, namesUpdate, configTextParse, toSavedText, withoutOldDefaults } from './config-store.js';
 import { make } from './dom.js';
-import { errorGetText, logError, toastShow } from './log.js';
+import { errorGetText, logError } from './log.js';
+import { noticeShow } from './notices.js';
 import { serverCheck } from './panel.js';
 import { resultBlocksUpdate } from './result-blocks.js';
 import { sheetSettingsUpdate } from './sheet-view.js';
@@ -172,7 +173,7 @@ const cardSettings = cardSettingsCreate({
     ask: cardAsk,
     onError: (error) => {
         logError('The settings of a card', error);
-        toastShow('error', errorGetText(error));
+        noticeShow('error', errorGetText(error));
     },
 });
 

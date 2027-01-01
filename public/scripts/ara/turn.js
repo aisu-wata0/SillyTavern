@@ -12,9 +12,10 @@ import { oai_settings } from '../openai.js';
 import { extractReasoningFromData } from '../reasoning.js';
 import { ToolManager } from '../tool-calling.js';
 import { controllerCreateFrom } from './abort.js';
-import { aiRequest } from './ai-request.js';
+import { AiError, aiRequest } from './ai-request.js';
 import { captureAddPrompt, captureAddReply, captureAddResult, captureAddReview, captureFinish, captureStart } from './capture.js';
-import { errorGetText, logError, toastShow } from './log.js';
+import { errorGetText, logError } from './log.js';
+import { noticeClose, noticeShow, noticesReplyStart } from './notices.js';
 import { loginRequire } from './login.js';
 import { continuedGet, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused } from './messages-text.js';
 import { configGet, rpgIsOn } from './player-config.js';
@@ -27,6 +28,8 @@ import { summariesUpdate, summariesWait, summaryMakeAhead, summaryMakeForPrompt 
 const TYPES_WITHOUT_RESULTS = ['quiet', 'impersonate'];
 const REVIEW_ATTEMPTS_DEFAULT = 8;
 const REPAIRS_SHOWN_MAX = 5;
+/** Key of the notice that stays until a message is sent */
+const NOT_SENT = 'not sent';
 
 /** What an answer of the game server has for the panel */
 function gameShow(game) {
@@ -62,16 +65,16 @@ async function promptGet(generate_data, { chat_id, signal }) {
 // # Reply
 
 /**
- * Tells the player what the game server repaired in the results of a new reply, in one toast.
+ * Tells the player what the game server repaired in the results of a new reply.
  * `repairs`: [{ type, status: 'repaired' or 'not_applied', text }], older servers don't send it.
  */
-function repairsShow(repairs) {
+function repairsShow(repairs, { chat_id, started }) {
     const shown = (Array.isArray(repairs) ? repairs : []).filter(repair => typeof repair?.text === 'string' && repair.text).slice(0, REPAIRS_SHOWN_MAX);
     if (shown.length === 0) {
         return;
     }
     const isProblem = shown.some(({ status }) => status !== 'repaired');
-    toastShow(isProblem ? 'warning' : 'info', shown.map(({ text }) => text.slice(0, 300)).join(' '), { timeOut: isProblem ? 10000 : 5000 });
+    noticeShow(isProblem ? 'warning' : 'info', shown.map(({ text }) => text.slice(0, 300)).join(' '), { slot: 'results', chat_id, started, actions: isProblem ? ['sheet', 'capture'] : [] });
 }
 
 /**
@@ -89,7 +92,7 @@ async function resultGet(sent, { chat_id, signal, capture }) {
         gameCheckError(game);
         captureAddResult(capture, { game, sent });
         gameShow(game);
-        repairsShow(game?.repairs);
+        repairsShow(game?.repairs, capture);
         // It's for the next message, this one doesn't wait for it
         summaryMakeAhead(game);
         return game?.replyLast ?? null;
@@ -97,7 +100,7 @@ async function resultGet(sent, { chat_id, signal, capture }) {
         if (!signal.aborted) {
             // The reply is fine without it
             logError('The results of the reply weren\'t read', error);
-            toastShow('error', `The results of this reply weren't read. ${errorGetText(error)}`);
+            noticeShow('error', `The results of this reply weren't read. ${errorGetText(error)}`, { slot: 'results', chat_id, started: capture.started, actions: [error.action, 'capture'] });
         }
         return null;
     }
@@ -165,7 +168,7 @@ async function* reviewRun(reply, review, { signal, stream, continued, capture })
         if (!signal.aborted) {
             // The reply is still good without it
             logError('The review failed', error);
-            toastShow('error', `The AI couldn't be asked for the results of the reply. ${errorGetText(error)}`);
+            noticeShow('error', `The AI couldn't be asked for the results of the reply. ${errorGetText(error)}`);
             yield step(reply);
         }
     }
@@ -278,6 +281,7 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
     if (!rpgIsOn() || !chat_id) {
         return { generate_data, signal, streamWrap: (streamData) => streamData, dataFinish: async (data) => data };
     }
+    noticesReplyStart();
     const capture = captureStart({ type, chat_id, started: generation_started, generate_data });
     const prefill = prefillFind(messages, type);
     let prompt;
@@ -288,9 +292,12 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
             throw signal.reason;
         }
         logError('There is no prompt', error);
-        toastShow('error', `Your message wasn't sent to the AI. ${errorGetText(error)}`);
+        // The AI was only asked for a summary, and the player can write it
+        const action = error?.action ?? (error instanceof AiError ? 'summary' : undefined);
+        noticeShow('error', `Your message wasn't sent to the AI. ${errorGetText(error)}`, { key: NOT_SENT, chat_id, actions: [action] });
         throw error;
     }
+    noticeClose(NOT_SENT);
     const { game } = prompt;
     const request = { ...prompt.generate_data, messages: promptComplete(prompt.generate_data.messages, { prefill, planningStr: game.planningStr }) };
     captureAddPrompt(capture, { game, generate_data: request });
