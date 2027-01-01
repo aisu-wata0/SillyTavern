@@ -104,9 +104,6 @@ import {
     sendOpenAIRequest,
     loadOpenAISettings,
     oai_settings,
-    ARA_cardImported,
-    ARA_local,
-    loadAbsoluteRPGAdventureSettings,
     openai_messages_count,
     chat_completion_sources,
     getChatCompletionModel,
@@ -115,6 +112,7 @@ import {
     selected_proxy,
     initOpenAI,
 } from './scripts/openai.js';
+import { cardImported, configGetSaved, rpgLoad } from './scripts/ara/index.js';
 
 import {
     generateNovelWithStreaming,
@@ -7963,7 +7961,7 @@ export async function getSettings(initLoaderHandle = null) {
         applyPowerUserSettings();
 
         // Load AbsoluteRPGAdventure settings
-        loadAbsoluteRPGAdventureSettings(settings, data);
+        rpgLoad(settings);
 
         // Load character tags
         loadTagsSettings(settings);
@@ -8078,7 +8076,7 @@ export async function saveSettings(loopCounter = 0) {
         swipes: swipes,
         horde_settings: horde_settings,
         power_user: power_user,
-        AbsoluteRPGAdventure: ARA_local.config_text,
+        AbsoluteRPGAdventure: configGetSaved(),
         extension_settings: extension_settings,
         tags: tags,
         tag_map: tag_map,
@@ -10587,7 +10585,7 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
                 await importCharactersTags([avatarFileName]);
                 selectImportedChar(data.file_name);
             }
-            ARA_cardImported(avatarFileName);
+            cardImported(avatarFileName);
             return avatarFileName;
         }
     } catch (error) {

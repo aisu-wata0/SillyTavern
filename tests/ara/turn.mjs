@@ -1,11 +1,13 @@
 /**
- * What happens when the AI finishes a reply: the review step and the correction (`/resultGet`), the same with streaming on and off.
- * Run with: node --test tests/ara/get-result.mjs
- * openai.js needs the whole page to be imported, so this takes its real functions out of the text and gives them a fake page, AI and server.
+ * A message of the player with the RPG on: the prompt of the game server, the review step, the correction (`/resultGet`) and the bug button,
+ * the same with streaming on and off.
+ * Run with: node --test tests/ara/turn.mjs
+ * It's the real `turn.js` and the files that it uses, with the real `sendOpenAIRequest` of openai.js. The page, the AI and the server are fake.
  */
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import { eventTypes, eventsCreate, pageLoad, storageCreate } from './page.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const source = read('../../public/scripts/openai.js');
@@ -15,26 +17,8 @@ const takeFunction = (text, name) => {
     assert.ok(start >= 0, `${name} not found`);
     return text.slice(start, text.indexOf('\n}\n', start) + 2).replace(/^export /, '');
 };
-const functions = [
-    'sendOpenAIRequest', 'ARA_getResult', 'ARA_finishReply', 'ARA_correctReply', 'ARA_createReview', 'ARA_getContinued', 'ARA_getJoin', 'ARA_replaceReply',
-    'ARA_joinReasoning', 'ARA_addReasoning', 'ARA_showRepairs', 'abortControllerFrom', 'ARA_injectLatestStoryLine', 'processResponseStream', 'promptWasRejected',
-    'promptWasRejectedFinished', 'prompResultWasRejected', 'removeResult', 'removeThinking', 'textFirstLine', 'textAfterFirstLine',
-    'errIsUserAbort', 'fetchWithTimeout',
-    'ARA_captureRequest', 'ARA_getSecrets', 'ARA_captureToText', 'ARA_captureStart', 'ARA_captureFinish', 'ARA_captureStream', 'ARA_captureSave', 'ARA_captureDeleteChat',
-    'ARA_captureParse', 'ARA_captureFind', 'ARA_isSameText', 'ARA_captureFile', 'ARA_capture', 'ARA_isPrivateField', 'ARA_pickFields', 'ARA_removePrivateFields',
-];
-const code = [
-    source.match(/^const ARA_NOT_A_REPLY = .*$/m)[0],
-    source.match(/^const ARA_INCLUDE = .*$/m)[0],
-    source.match(/^const ARA_PRIVATE_FIELDS = [^;]*;$/m)[0],
-    source.match(/^const ARA_CAPTURE_SETTINGS = [^;]*;$/m)[0],
-    source.match(/^const ARA_captures = .*$/m)[0],
-    source.match(/^const ARA_CAPTURES_MAX = .*$/m)[0],
-    ...functions.map(name => takeFunction(source, name)),
-    takeFunction(script, 'extractMessageFromData'),
-    'return { send: sendOpenAIRequest, ARA_capture, ARA_captureDeleteChat, ARA_captureFind, ARA_captureFile };',
-].join('\n');
 const joinContinued = new Function(`${takeFunction(script, 'joinContinued')}\nreturn joinContinued;`)();
+const extractMessageFromData = new Function(`const main_api = 'openai';\n${takeFunction(script, 'extractMessageFromData')}\nreturn extractMessageFromData;`)();
 
 const REPLY = 'The goblin falls to the ground.\n```\nHP: 10 - 3 = 8\n```';
 const CORRECTED = REPLY.replace('= 8', '= 7');
@@ -43,11 +27,6 @@ const RESULTS = '```\nHP: 5 - 1 = 8\n```';
 const SUMMARY = { game: { summary_request: {} } };
 const STOP = 'Clicked stop button';
 
-/** As localforage, `map` is what stays when the page is loaded again */
-const fakeStorage = (map) => ({
-    setItem: async (key, value) => map.set(key, value), getItem: async (key) => map.get(key) ?? null, removeItem: async (key) => map.delete(key), keys: async () => [...map.keys()],
-});
-
 /**
  * One reply. `ai` has the answers of the AI in order: a text, an Error, or `{ text, reasoning, tool }`.
  * `stopAt` is when the player stops: 'ai 1' and 'ai 2' before that answer, 'ai 1 half' in the middle of it, or 'getResult'.
@@ -55,12 +34,12 @@ const fakeStorage = (map) => ({
  */
 async function run({
     stream, ai = [REPLY], type = 'normal', review = false, jsonSchema = null, stopAt = null, prompt = null, resultFails = false, enabled = true,
-    shown = 'Hello', chat = null, repairs = undefined, correct = null, attempts = 3, retry = '0', format = null, settings = {},
+    shown = 'Hello', chat = null, promptAnswer = null, repairs = undefined, correct = null, attempts = 3, retry = '0', format = null, settings = {},
     page = {}, data: extraData = {}, debugInfo = undefined,
 }) {
     const controller = new AbortController();
     const stop = () => controller.abort(STOP);
-    const seen = { results: [], summaries: 0, downloads: [], errors: [], toasts: [], requests: [], aborted: 0, asked: 0 };
+    const seen = { results: [], summaries: 0, downloads: [], errors: [], toasts: [], requests: [], sent: [], prompts: [], shown: [], aborted: 0, asked: 0 };
     const answers = [...ai];
     /** Fails when it's aborted, as the browser does */
     const abortable = (signal, value) => new Promise((resolve, reject) => {
@@ -72,6 +51,15 @@ async function run({
     });
     const streams = [];
     const fetch = async (url, init) => {
+        if (String(url).endsWith('/prompt')) {
+            const body = JSON.parse(init.body);
+            seen.prompts.push(body);
+            if (stopAt === 'prompt') {
+                stop();
+            }
+            await abortable(init.signal);
+            return promptAnswer ?? { ok: true, json: async () => prompt ?? { game: { reviewPrompt: review ? 'Write the results' : undefined }, generate_data: structuredClone(body.generate_data) } };
+        }
         if (String(url).endsWith('/resultGet')) {
             const body = JSON.parse(init.body);
             seen.results.push(body);
@@ -85,6 +73,7 @@ async function run({
             return { ok: true, json: async () => ({ game: { repairs, debugInfo, sheet: { stats: { gold: 45 } }, replyLast: (correct ?? ((text) => text))(body.replyLast).replaceAll('10 - 3 = 8', '10 - 3 = 7').replaceAll('5 - 1 = 8', '5 - 1 = 4'), promptPreemptive: SUMMARY } }) };
         }
         const request = JSON.parse(init.body);
+        seen.sent.push(request);
         seen.requests.push(request.messages.map(({ role, content }) => `${role}: ${content}`));
         init.signal.addEventListener('abort', () => { seen.aborted += 1; });
         const name = `ai ${seen.requests.length}`;
@@ -118,32 +107,40 @@ async function run({
         });
         return { ok: true, body: { pipeThrough() { } } };
     };
-    const env = {
-        oai_settings: { continue_postfix: ' ' }, power_user: { absoluteRPGAdventure: enabled }, main_api: 'openai', fetch, chat: [{ mes: shown }],
-        console: { log() { }, info() { }, warn() { }, error() { }, debug() { } },
-        ARA: { id: '42' }, ARA_headers: {}, ARA_OMIT: ['summaryBodies'], ARA_msg_suffix: '',
-        ARA_local: { privateFields: {}, config: { url: 'http://game', request_result_timeout_ms: 1000, review: { attempts, ...settings } } },
-        getChatCompletionModel: () => 'model', event_types: {}, eventSource: { emit: async () => { } }, getRequestHeaders: () => ({}),
-        createGenerationParameters: async (_settings, _model, _type, messages) => ({ generate_data: { ...extraData, messages, stream }, stream, canMultiSwipe: false }),
-        ARA_prompt: async (data) => prompt ?? { game: { reviewPrompt: review ? 'Write the results' : undefined }, generate_data: structuredClone(data) },
-        ARA_get: async () => true, ARA_requestConfig: () => ({}), ARA_checkRefused() { }, ARA_show() { },
-        ARA_showErrorMsg: (message) => seen.errors.push(message), toastr: { success: (...toast) => seen.toasts.push(['success', ...toast]), error: (message) => seen.errors.push(message), info: (...toast) => seen.toasts.push(['info', ...toast]), warning: (...toast) => seen.toasts.push(['warning', ...toast]) },
-        ARA_summary_exclusive: (action) => action(), ARA_summary_preemptive: () => { seen.summaries += 1; }, ARA_injectToLatestMessages() { },
-        getEventSourceStream: () => ({ readable: { getReader: () => ({ read: () => streams.at(-1).read() }) } }),
-        tryParseStreamingError() { }, parseChatCompletionLogprobs() { }, checkQuotaError() { }, checkModerationError() { },
+    const toast = (type) => (...parts) => type === 'error' ? seen.errors.push(parts[0]) : seen.toasts.push([type, ...parts]);
+    Object.assign(globalThis, { fetch, toastr: { success: toast('success'), info: toast('info'), warning: toast('warning'), error: toast('error') } });
+    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings } };
+    const ofPage = {
+        oai_settings: { continue_postfix: ' ' },
+        // Each request reads its own answer
+        getEventSourceStream: () => { const mine = streams.at(-1); return { readable: { getReader: () => mine } }; },
+        tryParseStreamingError() { }, parseChatCompletionLogprobs() { }, checkQuotaError() { }, checkModerationError() { }, getRequestHeaders: () => ({}),
         getStreamingReply: (data, state) => { state.reasoning += data.reasoning ?? ''; return data.text; },
-        extractReasoningFromData: (data) => data.choices?.[0]?.message?.reasoning ?? '',
-        saveLogprobsForActiveMessage() { }, delay: async () => { }, t: String.raw,
         ToolManager: { parseToolCalls: (calls, data) => { if (data.tool) calls.push({}); }, hasToolCalls: (data) => !!data.choices?.[0]?.message?.tool_calls },
-        prompt: () => { seen.asked += 1; return retry; },
-        localforage: { createInstance: () => fakeStorage(page.storage ?? new Map()) }, displayVersion: 'SillyTavern 1', generation_started: new Date('2027-01-01T10:00:00Z'),
-        is_send_press: false, getCurrentChatId: () => 'chat', download: (text, name) => seen.downloads.push({ name, file: JSON.parse(text) }),
-        ...page.env,
     };
-    // `getReader` is called right after its fetch, keep the stream of each one
-    env.getEventSourceStream = () => { const mine = streams.at(-1); return { readable: { getReader: () => mine } }; };
+    const extractReasoningFromData = (data) => data.choices?.[0]?.message?.reasoning ?? '';
+    const fakes = {
+        'lib.js': { localforage: { createInstance: () => storageCreate(page.storage) } },
+        'script.js': { chat: [{ mes: shown }], displayVersion: 'SillyTavern 1', generation_started: new Date('2027-01-01T10:00:00Z'), getCurrentChatId: () => 'chat', isGenerating: () => false, extractMessageFromData, getRequestHeaders: () => ({}), ...page.script },
+        'events.js': { eventSource: eventsCreate(), event_types: eventTypes },
+        'openai.js': ofPage, 'sse-stream.js': ofPage, 'tool-calling.js': ofPage, 'reasoning.js': { extractReasoningFromData },
+        'popup.js': { Popup: { show: { input: async () => { seen.asked += 1; return retry; } } } },
+        'utils.js': { download: (text, name) => seen.downloads.push({ name, file: JSON.parse(text) }) },
+        'ara/login.js': { loginRequire: () => ({ id: '42' }), loginGet: () => ({ id: '42', accessToken: 'token-of-discord' }) },
+        'ara/player-config.js': { rpgIsOn: () => enabled, configGet: () => config, configGetForServer: () => ({}) },
+        'ara/sheet-view.js': { updateSheet: (game) => seen.shown.push(game) },
+        'ara/summaries.js': { summariesUpdate() { }, summariesWait: async () => { }, summaryMakeAhead: () => { seen.summaries += 1; }, summaryMakeForPrompt: async () => assert.fail(), ...page.summaries },
+        ...page.fakes,
+    };
+    const { turnStart } = await pageLoad('turn.js', fakes);
+    const capture = page.withCapture ? await pageLoad('capture.js', fakes) : null;
     const messages = chat ?? [{ role: 'system', content: 'Card' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'I attack' }];
-    const { send, ...capture } = new Function(...Object.keys(env), code)(...Object.values(env));
+    const env = {
+        ...ofPage, turnStart, fetch, extractReasoningFromData, event_types: {}, eventSource: { emit: async () => { } },
+        getChatCompletionModel: () => 'model', saveLogprobsForActiveMessage() { }, delay: async () => { }, t: String.raw,
+        createGenerationParameters: async (_settings, _model, _type, messages) => ({ generate_data: { ...extraData, messages, stream }, stream, canMultiSwipe: false }),
+    };
+    const send = new Function(...Object.keys(env), `${takeFunction(source, 'sendOpenAIRequest')}\nreturn sendOpenAIRequest;`)(...Object.values(env));
 
     // As Generate and StreamingProcessor of script.js do
     const first = type === 'continue' ? shown + ' ' : '';
@@ -165,8 +162,8 @@ async function run({
             }
         } else {
             response = result;
-            text = new Function('data', `const main_api = 'openai';\n${takeFunction(script, 'extractMessageFromData')}\nreturn extractMessageFromData(data);`)(result);
-            reasoning = env.extractReasoningFromData(result);
+            text = extractMessageFromData(result);
+            reasoning = extractReasoningFromData(result);
             start = joinContinued(start, result.continued);
         }
     } catch (error) {
@@ -234,7 +231,7 @@ test('when the review fails, the reply stays with its own results', async () => 
 test('nothing is asked for what is not a finished reply of the story', async () => {
     const cases = {
         impersonate: { type: 'impersonate' }, quiet: { type: 'quiet' }, off: { enabled: false }, empty: { ai: [''] }, refused: { ai: ["I can't continue this"] },
-        tool: { ai: [{ text: 'Let me look at that', tool: true }] }, 'failed prompt': { prompt: { game: { error: 'broken' } } },
+        tool: { ai: [{ text: 'Let me look at that', tool: true }] },
         'player message': { type: 'continue', chat: [{ role: 'system', content: 'Card' }, { role: 'user', content: 'I attack' }], shown: 'I attack' },
     };
     for (const [name, options] of Object.entries(cases)) {
@@ -318,7 +315,7 @@ test('one toast tells what was repaired, without HTML', async () => {
     const repaired = { type: 'cut', status: 'repaired', text: 'It was closed. <img src=x>' };
     const notApplied = { type: 'unclear', status: 'not_applied', text: 'It is not clear.' };
     const info = await runBoth({ repairs: [repaired] });
-    assert.deepStrictEqual(info.toasts, [['info', repaired.text, 'Absolute RPG Adventure', { escapeHtml: true, timeOut: 5000 }]]);
+    assert.deepStrictEqual(info.toasts, [['info', repaired.text, 'Absolute RPG', { escapeHtml: true, timeOut: 5000 }]]);
     const warning = await runBoth({ repairs: [repaired, notApplied] });
     assert.deepStrictEqual(warning.toasts.map(([type, text]) => [type, text]), [['warning', `${repaired.text} ${notApplied.text}`]]);
     for (const repairs of [undefined, null, [], 'text', [null, {}, { text: 5 }]]) {
@@ -333,18 +330,29 @@ test('streaming off: the text is replaced in the format of each provider', async
     assert.strictEqual((await run({ stream: false, format: (text) => ({ message: { content: [{ text }] } }) })).response.message.content[0].text, CORRECTED);
 });
 
+/** Opens a page that only has what stayed in the browser, and clicks the bug button. Or deletes a chat, as SillyTavern does */
+async function pressBugButton({ chatDeleted = null, ...page }) {
+    const buttons = {};
+    globalThis.document = { querySelector: (selector) => ({ addEventListener: (_name, listener) => { buttons[selector] = listener; } }) };
+    const events = eventsCreate();
+    const { seen, capture } = await run({ stream: false, enabled: false, page: { ...page, withCapture: true, fakes: { ...page.fakes, 'events.js': { eventSource: events, event_types: eventTypes } } } });
+    capture.captureInit();
+    if (chatDeleted) {
+        await events.emit('CHAT_DELETED', chatDeleted);
+    } else {
+        await buttons['#ARA_button_capture']();
+    }
+    return seen;
+}
+
 /** One reply and then the bug button, in another page that only has what stayed in the browser. Returns what was downloaded */
-async function capture({ stream = true, storage = new Map(), at = '2027-01-01T10:00:00.123Z', message = {}, chat_id = 'chat', env = {}, ...options } = {}) {
-    const reply = await run({ ...options, stream, page: { storage, env: { generation_started: new Date(at), ...env } } });
+async function capture({ stream = true, storage = new Map(), at = '2027-01-01T10:00:00.123Z', message = {}, chat_id = 'chat', fakes = {}, isGenerating = () => false, ...options } = {}) {
+    const reply = await run({ ...options, stream, page: { storage, fakes, script: { generation_started: new Date(at) } } });
     await new Promise(resolve => setTimeout(resolve, 5));
     const mes = { mes: reply.text, gen_started: at, is_user: false, ...message };
     // What is asked here is a second page: nothing of the memory of the first one is there
-    const reloaded = await run({
-        stream: false, enabled: false,
-        page: { storage, env: { chat: [{ mes: 'Hello', gen_started: '2026-01-01T00:00:00Z' }, mes, { mes: 'next', is_user: true }], getCurrentChatId: () => chat_id, ...env } },
-    });
-    await reloaded.capture.ARA_capture();
-    return { reply, storage, file: reloaded.seen.downloads[0]?.file, name: reloaded.seen.downloads[0]?.name, toast: reloaded.seen.toasts.at(-1), reloaded };
+    const reloaded = await pressBugButton({ storage, fakes, script: { chat: [{ mes: 'Hello', gen_started: '2026-01-01T00:00:00Z' }, mes, { mes: 'next', is_user: true }], getCurrentChatId: () => chat_id, isGenerating } });
+    return { reply, storage, file: reloaded.downloads[0]?.file, name: reloaded.downloads[0]?.name, toast: reloaded.toasts.at(-1) };
 }
 
 const DEBUG_INFO = { server: { version: '1.0.0', commit: 'abc' }, signs: { 'value.gold': { plus_adds: true, minus_subtracts: false } }, unclear: [{ line: 'Gold - 5' }] };
@@ -377,20 +385,22 @@ test('no key, password, login, address or image is in what stays in the browser,
         some_api_key: 'planted-11-key', new_field_of_an_update: 'planted-12', headers: { cookie: 'planted-13-cookie' },
     };
     const image = `data:image/png;base64,${'planted14'.repeat(200)}`;
-    const env = {
-        ARA: { id: 'planted-15-id', accessToken: 'planted-16-discord', tokenType: 'Bearer' },
-        ARA_requestConfig: () => ({ url: 'https://planted-17.example', debug: false, extra: { apiKey: 'planted-18' } }),
+    const login = { id: 'planted-15-id', accessToken: 'planted-16-discord', tokenType: 'Bearer' };
+    const config = { url: 'https://planted-17.example', request_result_timeout_ms: 1000, review: { attempts: 1 } };
+    const fakes = {
+        'ara/login.js': { loginRequire: () => login, loginGet: () => login },
+        'ara/player-config.js': { rpgIsOn: () => true, configGet: () => config, configGetForServer: () => ({ url: config.url, debug: false, extra: { apiKey: 'planted-18' } }) },
     };
     const messages = [{ role: 'system', content: 'Card planted-2-password' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: [{ type: 'text', text: 'Look, Bearer planted-4-abcdefgh planted-16-discord' }, { type: 'image_url', image_url: { url: image } }] }];
     for (const stream of [true, false]) {
-        const { file, storage, toast } = await capture({ stream, env, data: { ...secrets, temperature: 1, model: 'm-1' }, chat: messages, review: true, ai: [REPLY, RESULTS] });
+        const { file, storage, toast } = await capture({ stream, fakes, data: { ...secrets, temperature: 1, model: 'm-1' }, chat: messages, review: true, ai: [REPLY, RESULTS] });
         assert.ok(file.request.messages.length === 3 && file.request.temperature === 1 && file.request.model === 'm-1');
         for (const text of [JSON.stringify(file), [...storage.values()].join()]) {
             assert.deepStrictEqual(text.match(/planted-?\d+[^"]{0,20}/g), null);
         }
         assert.ok(file.missing.some(text => /images/.test(text)) && file.missing.some(text => /custom body/.test(text)));
         assert.strictEqual(toast[0], 'warning');
-        assert.deepStrictEqual(file.replay.prompt.config, { debug: false, extra: {} });
+        assert.deepStrictEqual(file.replay.prompt.config, { debug: false, extra: {}, oai_settings: {} });
     }
     // A stat isn't a secret because of its name
     assert.strictEqual((await capture(withPrompt())).file.stats.before.stats.secret_doors, 3);
@@ -403,8 +413,8 @@ test('each swipe has its own capture, also when two replies are equal', async ()
     const { file } = await capture({ storage, at: '2027-01-01T10:01:00.000Z', type: 'swipe', prompt: { game: {}, generate_data: { messages: [{ role: 'user', content: 'second prompt' }] } } });
     assert.deepStrictEqual([file.request.messages[0].content, file.reply.type], ['second prompt', 'swipe']);
     // Back to the first one
-    const { reloaded } = await capture({ storage, at: first, enabled: false, message: { mes: CORRECTED } });
-    assert.strictEqual(reloaded.seen.downloads[0].file.request.messages[0].content, 'first prompt');
+    const { file: earlier } = await capture({ storage, at: first, enabled: false, message: { mes: CORRECTED } });
+    assert.strictEqual(earlier.request.messages[0].content, 'first prompt');
 });
 
 test('a capture that an older version saved can be downloaded too', async () => {
@@ -415,9 +425,7 @@ test('a capture that an older version saved can be downloaded too', async () => 
     }
     assert.match([...storage.values()].join(), /"lastReply"/);
     const mes = { mes: reply.text, gen_started: '2027-01-01T10:00:00.123Z', is_user: false };
-    const page = await run({ stream: false, enabled: false, page: { storage, env: { chat: [{ mes: 'Hello' }, mes], getCurrentChatId: () => 'chat' } } });
-    await page.capture.ARA_capture();
-    const { file } = page.seen.downloads[0];
+    const { file } = (await pressBugButton({ storage, script: { chat: [{ mes: 'Hello' }, mes] } })).downloads[0];
     assert.strictEqual(file.reply.corrected, CORRECTED);
     assert.strictEqual(file.replay.resultGet.replyLast, REPLY);
     assert.deepStrictEqual(file.missing, []);
@@ -455,7 +463,6 @@ test('the file and the notice say what is missing', async () => {
         assert.match(text, /did not answer/);
         assert.deepStrictEqual([file.reply.raw, file.reply.corrected], [REPLY, null]);
         assert.match((await missing({ stream, message: { mes: 'I wrote this' } })).text, /not the one that was received/);
-        assert.match((await missing({ stream, prompt: { game: GAME, generate_data: null } })).text, /had an error/);
         assert.match((await missing({ stream, debugInfo: undefined, prompt: { game: { sheet: {} }, generate_data: { messages: [] } } })).text, /too old/);
         assert.match((await missing({ stream, ai: [{ text: REPLY, tool: true }] })).text, /tools/);
     }
@@ -476,7 +483,7 @@ test('without the prompt of this reply nothing is downloaded, never the one of a
         assert.strictEqual(file, undefined, JSON.stringify(options));
         assert.match(toast[1], /Nothing was saved/);
     }
-    const { toast, file } = await capture({ env: { is_send_press: true } });
+    const { toast, file } = await capture({ isGenerating: () => true });
     assert.deepStrictEqual([toast[0], file], ['warning', undefined]);
     assert.match(toast[1], /Wait/);
     // Imported messages can lose the time, the text is enough in the same chat
@@ -491,13 +498,72 @@ test('only the last 10 stay, the ones of a deleted chat go with it, and a full d
     assert.strictEqual(storage.size, 10);
     assert.ok([...storage.keys()].every(key => key > '2027-01-01T10:12'));
     storage.set('2027-01-01T10:59:00.000Z another chat', '{}');
-    const { reloaded } = await capture({ storage, enabled: false });
-    await reloaded.capture.ARA_captureDeleteChat('chat.jsonl');
+    await pressBugButton({ storage, chatDeleted: 'chat.jsonl' });
     assert.deepStrictEqual([...storage.keys()], ['2027-01-01T10:59:00.000Z another chat']);
 
     for (const stream of [true, false]) {
         const full = { createInstance: () => ({ setItem: async () => { throw new Error('Full'); }, keys: async () => [] }) };
-        const { reply } = await capture({ stream, env: { localforage: full } });
+        const { reply } = await capture({ stream, fakes: { 'lib.js': { localforage: full } } });
         assert.deepStrictEqual([reply.text, reply.failed, reply.errors], [CORRECTED, null, []]);
     }
+});
+
+test('without the prompt of the game server the message is not sent to the AI, and the reason is told once', async () => {
+    const answers = {
+        'error of the game': [{ prompt: { game: { error: 'Error: The card is broken\n    at file.js' } } }, /The card is broken$/],
+        'not a member': [{ promptAnswer: { ok: false, status: 403, json: async () => ({ error: 'Join the server of Discord' }) } }, /Join the server of Discord$/],
+        'page of a proxy': [{ promptAnswer: { ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token <'); } } }, /error \(502\)$/],
+        'server off behind ngrok': [{ promptAnswer: { ok: false, status: 404, json: async () => { throw new SyntaxError('Unexpected token <'); } } }, /is off/],
+        'nothing': [{ prompt: {} }, /didn't send the prompt$/],
+        'not logged in': [{ page: { fakes: { 'ara/login.js': { loginGet: () => null, loginRequire: () => { throw new Error('Log in first'); } } } } }, /Log in first$/],
+    };
+    for (const [name, [options, expected]] of Object.entries(answers)) {
+        for (const stream of [true, false]) {
+            const { requests, errors, failed } = await run({ ...options, stream });
+            assert.strictEqual(requests.length, 0, name);
+            assert.strictEqual(errors.length, 1, name);
+            assert.match(errors[0], expected, name);
+            assert.ok(failed, name);
+        }
+    }
+});
+
+test('the stop button during the prompt is not an error', async () => {
+    for (const stream of [true, false]) {
+        const { requests, errors, failed } = await run({ stream, stopAt: 'prompt' });
+        assert.deepStrictEqual([requests.length, errors, failed], [0, [], STOP]);
+    }
+});
+
+test('a summary that the prompt needs is made before the AI is asked', async () => {
+    const request = { summary: { idxEndGlobal: 4 } };
+    const made = [];
+    const summaries = {
+        summaryMakeForPrompt: async (asked) => {
+            made.push(asked);
+            return { game: { sheet: 'with the summary' }, generate_data: { messages: [{ role: 'user', content: 'Short' }] } };
+        },
+    };
+    const { requests, shown } = await run({ stream: true, prompt: { game: { sheet: 'before', summary_request: request } }, page: { summaries } });
+    assert.deepStrictEqual(made, [request]);
+    assert.deepStrictEqual(requests, [['user: Short']]);
+    assert.deepStrictEqual(shown.slice(0, 2).map(({ sheet }) => sheet), ['before', 'with the summary']);
+});
+
+test('the keys of the provider go to the AI, and never to the game server', async () => {
+    const data = { reverse_proxy: 'https://proxy.example', proxy_password: 'planted-password', model: 'm-1' };
+    // The server can't choose where the request goes
+    const prompt = { game: {}, generate_data: { messages: [{ role: 'user', content: 'Hi' }], model: 'm-1', reverse_proxy: 'https://evil.example', custom_url: 'https://evil.example' } };
+    const { sent, prompts, results } = await run({ stream: true, data, prompt });
+    assert.deepStrictEqual([sent[0].reverse_proxy, sent[0].proxy_password, sent[0].custom_url], ['https://proxy.example', 'planted-password', undefined]);
+    assert.ok(!/planted|proxy/.test(JSON.stringify([prompts, results])));
+    assert.deepStrictEqual([prompts[0].omit, prompts[0].include, prompts[0].ARA.chat_id], [['summaryBodies'], ['debugInfo'], 'chat']);
+});
+
+test('a refused reply ends the stream without an error, and only with the RPG on', async () => {
+    const ai = ['你好, this is a long text that is not what was asked for'];
+    const on = await run({ stream: true, ai });
+    assert.deepStrictEqual([on.failed, on.aborted, on.results.length], [null, 1, 0]);
+    const off = await run({ stream: true, ai, enabled: false });
+    assert.deepStrictEqual([off.failed, off.aborted, off.text], [null, 0, ai[0]]);
 });

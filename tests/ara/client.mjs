@@ -1,17 +1,17 @@
 /**
- * Small parts of the client for the Absolute RPG Adventure server.
+ * The client of the Absolute RPG Adventure server: the parts in the files of SillyTavern, the login, the settings and the requests.
  * Run with: node --test tests/ara/client.mjs
- * The files need the whole page to be imported, so this takes the real functions out of their text.
+ * The files of SillyTavern need the whole page to be imported, so this takes the real functions out of their text.
  */
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import config_default from '../../public/scripts/ara/config-default.js';
-import { getOverrides, hashSetting, isSavedAsOverrides, namesUpdate, listSettings, parseConfigText, toSavedText, withoutOldDefaults } from '../../public/scripts/ara/config-store.js';
+import { hashSetting, listSettings, toSavedText } from '../../public/scripts/ara/config-store.js';
+import { eventTypes, eventsCreate, localStorageCreate, pageLoad } from './page.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const script = read('../../public/script.js');
-const openai = read('../../public/scripts/openai.js');
 const takeFunction = (text, name) => {
     const start = text.search(new RegExp(`^(export )?(async )?function\\*? ${name}\\(`, 'm'));
     assert.ok(start >= 0, `${name} not found`);
@@ -42,32 +42,38 @@ test('the game server gets the chat of the group or of the character, and nothin
     assert.deepStrictEqual(await ask({}), [undefined, undefined]);
 });
 
-test('the config comes from the settings, or from the copy in the browser, or is the default', () => {
-    const start = (settings, stored = {}) => {
-        const overrides = [];
-        const page = load(openai, ['ARA_readSavedConfig', 'ARA_loadSavedConfig', 'loadAbsoluteRPGAdventureSettings'], {
-            ARA_configStore: { load: value => overrides.push(value) }, isSavedAsOverrides, namesUpdate, parseConfigText, withoutOldDefaults, getOverrides,
-            ARA_config_default: { url: 'new', a: 1 }, ARA_CONFIG_OLD_DEFAULTS: { a: [hashSetting(0)] }, ARA_SERVER_URL: 'new', ARA_SERVER_URLS_OLD: ['old'],
-            ARA_msg_suffix: '', console: { error() {} },
-            localStorage: { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } },
+const toastsCreate = () => {
+    const toasts = [];
+    globalThis.toastr = Object.fromEntries(['info', 'success', 'warning', 'error'].map(type => [type, (text) => toasts.push(`${type}: ${text}`)]));
+    return toasts;
+};
+
+test('the config comes from the settings, or from the copy in the browser, or is the default', async () => {
+    globalThis.document = { body: { classList: { toggle() { } } } };
+    const start = async (text, values = {}) => {
+        globalThis.localStorage = localStorageCreate(values);
+        const config = await pageLoad('player-config.js', {
+            'ara/config-default.js': { default: { a: 1, url: 'of the file', ui: {} } },
+            'ara/sheet-view.js': {}, 'ara/result-blocks.js': {}, 'ara/panel.js': {},
+            'ara/config-old-defaults.js': { default: { a: [hashSetting(0)] } },
         });
-        page.loadAbsoluteRPGAdventureSettings(settings);
-        assert.strictEqual(overrides.length, 1);
-        return overrides[0];
+        config.configLoad(text);
+        return config.configGetForServer();
     };
-    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: toSavedText({ a: 2 }) }, { 'ARA_local.config_text': toSavedText({ a: 3 }) }), { a: 2 });
-    assert.deepStrictEqual(start({}, { 'ARA_local.config_text': toSavedText({ a: 3 }) }), { a: 3 });
-    assert.deepStrictEqual(start({}), {});
-    // The whole config, as older versions saved it
+    const KEY = 'ARA_local.config_text';
+    assert.deepStrictEqual(await start(toSavedText({ a: 2 }), { [KEY]: toSavedText({ a: 3 }) }), { a: 2 });
+    assert.deepStrictEqual(await start(undefined, { [KEY]: toSavedText({ a: 3 }) }), { a: 3 });
+    assert.deepStrictEqual(await start(undefined), {});
+    // The whole config, as older versions saved it. The old address is the default one now
     const stored = {};
-    const old = '{\n url: "old", // mine\n a: 0, b: 60 * 1000 }';
-    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: old }, stored), { b: 60000 });
-    assert.strictEqual(stored['ARA_local.config_text_old'], old);
+    const old = '{\n url: "https://aisu-wata-ara.hf.space", // mine\n a: 0, b: 60 * 1000 }';
+    assert.deepStrictEqual(await start(old, stored), { b: 60000 });
+    assert.strictEqual(stored[`${KEY}_old`], old);
     // Only the changes can have a value that was a default before, the player chose it
-    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: toSavedText({ a: 0 }) }), { a: 0 });
+    assert.deepStrictEqual(await start(toSavedText({ a: 0 })), { a: 0 });
     const broken = {};
-    assert.deepStrictEqual(start({ AbsoluteRPGAdventure: '{ broken' }, broken), {});
-    assert.strictEqual(broken['ARA_local.config_text_broken'], '{ broken');
+    assert.deepStrictEqual(await start('{ broken', broken), {});
+    assert.strictEqual(broken[`${KEY}_broken`], '{ broken');
 });
 
 test('the regexes of the default config work', () => {
@@ -93,43 +99,103 @@ test('long replies with blacklisted words are accepted from a length that can be
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, ''), false);
 });
 
-test('a summary in parts continues with the next part, each with all of the attempts', async () => {
-    const added = [];
-    const answers = ['fails', 'part', 'fails', 'part', 'part', 'done'];
-    const { ARA_summaryIfRequested } = load(openai, ['ARA_summaryIfRequested'], {
-        ARA_local: { config: { summary: { retryAttempts: 2 } } }, ARA_msg_suffix: '', delay: async () => {},
-        console: { info() {}, warn() {} }, toastr: { info() {} }, ARA_showErrorMsg: assert.fail,
-        ARA_summary_add: (request) => added.push(request),
-        ARA_summary_regenerate: async () => {
-            const answer = answers.shift();
-            if (answer === 'done') return { generate_data: {}, game: {} };
-            throw Object.assign(new Error(answer), answer === 'part' ? { isPart: true, summary_request: `after ${added.length}` } : {});
-        },
-    });
-    assert.ok((await ARA_summaryIfRequested({ summary_request: 'first' })).generate_data);
-    assert.deepStrictEqual(added, ['first', 'after 1', 'after 2', 'after 3']);
+/** Opens the page at an address, with what the browser has saved. Returns the login file and what it did */
+async function loginOpen({ hash = '', values = {}, user = { id: 7, global_name: 'Mary' } } = {}) {
+    const seen = { shown: [], toasts: toastsCreate(), address: null };
+    globalThis.localStorage = localStorageCreate(values);
+    globalThis.window = {
+        location: { hash, pathname: '/', search: '?a=1' },
+        history: { state: null, replaceState: (_state, _title, url) => { seen.address = url; } },
+    };
+    globalThis.fetch = async () => user ? { ok: true, status: 200, json: async () => user } : { ok: false, status: 401, json: async () => ({ message: '401: Unauthorized' }) };
+    const login = await pageLoad('login.js', { 'ara/panel.js': { ARA_showLogin: (state) => seen.shown.push(state) } });
+    await login.loginInit();
+    return { ...seen, ...login, values };
+}
+const savedLogin = (expiresAt) => ({ 'ARA.accessToken': 'abc', 'ARA.tokenType': 'Bearer', 'ARA.expiresIn': '604800', 'ARA.expiresAt': expiresAt.toUTCString(), 'ARA.id': '7' });
+const inHours = (hours) => new Date(Date.now() + hours * 3600000);
+
+test('the login of Discord is taken out of the address and saved', async () => {
+    const { loginGet, address, values, shown, toasts } = await loginOpen({ hash: '#access_token=abc&token_type=Bearer&expires_in=604800&scope=identify&other=1' });
+    assert.strictEqual(address, '/?a=1#other=1');
+    const { id, accessToken, tokenType } = loginGet();
+    assert.deepStrictEqual([id, accessToken, tokenType], [7, 'abc', 'Bearer']);
+    assert.ok(new Date(values['ARA.expiresAt']) > inHours(160));
+    assert.deepStrictEqual([shown.at(-1).isLoggedIn, shown.at(-1).name, toasts], [true, 'Mary', []]);
+    // Without the name it works too, and nothing wrong is saved
+    const unknown = await loginOpen({ hash: '#access_token=abc&token_type=Bearer&expires_in=604800', user: null });
+    assert.strictEqual(unknown.loginGet().accessToken, 'abc');
+    assert.ok(!('ARA.id' in unknown.values));
+    const refused = await loginOpen({ hash: '#error=access_denied&error_description=The+resource+owner+denied+the+request' });
+    assert.strictEqual(refused.loginGet(), null);
+    assert.match(refused.toasts.join(), /denied/);
 });
 
-test('the prompt of a saved summary is asked for only when it is written again', async () => {
-    const asked = [];
-    const shown = [];
-    let answer = { ok: true, status: 200, json: async () => ({ body: { messages: ['saved'] } }) };
-    const { ARA_getSummaryBody } = load(openai, ['ARA_getSummaryBody'], {
-        ARA_local: { config: { url: 'http://game' } }, ARA: { id: '1' }, ARA_headers: {}, ARA_requestConfig: () => ({}),
-        ARA_showErrorMsg: error => shown.push(error),
-        fetch: async (url, { body }) => { asked.push([url, JSON.parse(body)]); return answer; },
-    });
-    assert.deepStrictEqual(await ARA_getSummaryBody({ chat_id: 'chat', summary: { body: { messages: ['new'] } } }), { messages: ['new'] });
-    assert.strictEqual(asked.length, 0);
-    assert.deepStrictEqual(await ARA_getSummaryBody({ chat_id: 'chat', summary: { idxEndGlobal: 4, messagesHash: 'a', summary: 'long' } }), { messages: ['saved'] });
-    assert.deepStrictEqual(asked, [['http://game/summaryBody', { summary: { idxEndGlobal: 4, messagesHash: 'a' }, ARA: { id: '1', config: {}, chat_id: 'chat' } }]]);
-    answer = { ok: false, status: 404, json: async () => ({ error: 'not saved' }) };
-    await assert.rejects(ARA_getSummaryBody({ chat_id: 'chat', summary: { idxEndGlobal: 4 } }), /not saved/);
-    assert.deepStrictEqual(shown, ['not saved']);
-});
-
-test('every request to the game server says what it does not need', () => {
-    for (const name of ['ARA_prompt', 'ARA_getResult', 'ARA_summary_req_update']) {
-        assert.ok(takeFunction(openai, name).includes('omit: ARA_OMIT'), name);
+test('an old login is deleted, also if the page was open when it expired', async () => {
+    const good = await loginOpen({ values: savedLogin(inHours(1)) });
+    assert.strictEqual(good.loginRequire().accessToken, 'abc');
+    const now = Date.now;
+    Date.now = () => now() + 2 * 3600000;
+    try {
+        assert.throws(() => good.loginRequire(), /expired/);
+        assert.deepStrictEqual(good.values, {});
+        assert.strictEqual(good.shown.at(-1).isExpired, true);
+    } finally {
+        Date.now = now;
     }
+    const old = await loginOpen({ values: savedLogin(inHours(-1)) });
+    assert.strictEqual(old.loginGet(), null);
+    assert.strictEqual(old.toasts.length, 1);
+    // What older versions left
+    const broken = await loginOpen({ values: { 'ARA.accessToken': 'null', 'ARA.id': 'undefined' } });
+    assert.throws(() => broken.loginRequire(), /aren't logged in/);
+});
+
+/** One request to a server that answers with `answer`, a function gets the signal */
+async function ask(answer, options = {}) {
+    const asked = [];
+    globalThis.fetch = async (url, init) => { asked.push({ url, body: JSON.parse(init.body) }); return await answer(init.signal); };
+    const { serverRequest } = await pageLoad('server.js', {
+        'openai.js': { oai_settings: { openai_max_context: 1000, proxy_password: 'planted' } },
+        'ara/login.js': { loginRequire: () => ({ id: '1' }) },
+        'ara/player-config.js': { configGet: () => ({ url: 'http://game', request_timeout_ms: 20 }), configGetForServer: () => ({ debug: true }) },
+    });
+    return { asked, answer: await serverRequest('/path', { a: 1 }, { chat_id: 'chat', ...options }) };
+}
+const jsonAnswer = (status, data) => () => ({ ok: status < 400, status, json: async () => data });
+const untilAborted = (signal) => new Promise((_resolve, reject) => signal.aborted ? reject(signal.reason) : signal.addEventListener('abort', () => reject(signal.reason)));
+
+test('every request to the game server has the login, the settings that it needs, and what it can leave out', async () => {
+    const { asked, answer } = await ask(jsonAnswer(200, { b: 2 }));
+    assert.deepStrictEqual(answer, { b: 2 });
+    assert.deepStrictEqual(asked, [{
+        url: 'http://game/path',
+        body: { a: 1, omit: ['summaryBodies'], include: ['debugInfo'], ARA: { id: '1', chat_id: 'chat', config: { debug: true, oai_settings: { openai_max_context: 1000 } } } },
+    }]);
+});
+
+test('what goes wrong with the game server is told in words', async () => {
+    await assert.rejects(ask(jsonAnswer(400, { error: 'Not a number', id: 'gold' })), { message: 'Not a number', id: 'gold', status: 400 });
+    await assert.rejects(ask(() => { throw new TypeError('Failed to fetch'); }), { message: 'The game server doesn\'t answer', status: 0 });
+    // Also if only the start of the answer came
+    await assert.rejects(ask(untilAborted), /didn't answer in 0 seconds/);
+    await assert.rejects(ask((signal) => ({ ok: true, status: 200, json: () => untilAborted(signal) })), /didn't answer/);
+    // The player stopped it
+    const controller = new AbortController();
+    setTimeout(() => controller.abort('Clicked stop button'), 2);
+    await assert.rejects(ask(untilAborted, { signal: controller.signal }), error => error === 'Clicked stop button');
+});
+
+test('a reply that is corrected by hand has to be the same one', async () => {
+    const chat = [{ mes: 'Hello' }, { mes: 'Hi', is_user: true }];
+    const events = eventsCreate();
+    const calls = [];
+    events.on('MESSAGE_EDITED', () => calls.push('edited'));
+    const page = { chat, isGenerating: () => false, getCurrentChatId: () => 'chat', syncMesToSwipe: () => calls.push('swipe'), updateMessageBlock: () => calls.push('shown'), saveChatConditional: async () => calls.push('saved') };
+    const { replyGetLast, replySave } = await pageLoad('reply-save.js', { 'script.js': page, 'events.js': { eventSource: events, event_types: eventTypes } });
+    const reply = replyGetLast();
+    assert.deepStrictEqual(reply, { id: 0, text: 'Hello', chat_id: 'chat' });
+    await replySave(reply, 'Hello\nGold = 4');
+    assert.deepStrictEqual([chat[0].mes, calls], ['Hello\nGold = 4', ['edited', 'swipe', 'shown', 'saved']]);
+    await assert.rejects(replySave(reply, 'Again'), /changed/);
 });
