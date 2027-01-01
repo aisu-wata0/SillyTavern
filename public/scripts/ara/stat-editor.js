@@ -95,6 +95,16 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
                 read: () => ({ value: input.value.trim() }),
             };
         },
+        complete: ({ label }) => {
+            let isComplete = false;
+            const toggle = button('fa-check', 'Complete', `Complete ${label}`, () => {
+                isComplete = !isComplete;
+                setPressed(toggle, isComplete);
+                setBusy(false);
+            });
+            setPressed(toggle, false);
+            return { elements: [toggle], isChanged: () => isComplete, isValid: () => true, read: () => ({ value: true }) };
+        },
     };
     KINDS.number_max = KINDS.number;
 
