@@ -3,19 +3,22 @@
 * By CncAnon (@CncAnon1)
 * https://github.com/CncAnon1/TavernAITurbo
 */
-import { Fuse, DOMPurify, hljs, showdown } from '../lib.js';
+import { Fuse, DOMPurify, hljs, localforage, showdown } from '../lib.js';
 
 import {
     abortStatusCheck,
     cancelStatusCheck,
     characters,
     chat,
+    displayVersion,
     event_types,
     eventSource,
     extension_prompt_roles,
     extension_prompt_types,
     extractMessageFromData,
     Generate,
+    generation_started,
+    getCurrentChatId,
     getExtensionPrompt,
     getExtensionPromptMaxDepth,
     getMediaDisplay,
@@ -1732,6 +1735,8 @@ function ARA_updateConfigText(config_text) {
 
 /** What the game server can leave out of its answers, see `ARA_getSummaryBody` */
 const ARA_OMIT = ['summaryBodies'];
+/** What has to be asked for. It's small, `ARA_capture` saves it */
+const ARA_INCLUDE = ['debugInfo'];
 
 /** Headers of every request to the game server */
 const ARA_headers = {
@@ -2529,6 +2534,12 @@ const ARAonLoad = () => {
         }
     };
 
+    /** @type {HTMLElement} */
+    const ARA_button_capture = document.querySelector('#ARA_button_capture');
+    ARA_button_capture.onclick = ARA_capture;
+    eventSource.on(event_types.CHAT_DELETED, ARA_captureDeleteChat);
+    eventSource.on(event_types.GROUP_CHAT_DELETED, ARA_captureDeleteChat);
+
     ARAchoicesOnClickInit();
 }
 
@@ -3322,6 +3333,7 @@ async function ARA_summary_req_update(summary_text, edit, mock, signal = null) {
             body: JSON.stringify({
                 ...summary_request,
                 omit: ARA_OMIT,
+                include: ARA_INCLUDE,
                 summary_text,
                 summary_edit: edit,
                 summary_mock: mock,
@@ -3417,6 +3429,7 @@ async function ARA_prompt(generate_data, chat_id, signal) {
     const body = {
         generate_data: ARA_removePrivateFields(generate_data, chat_id),
         omit: ARA_OMIT,
+        include: ARA_INCLUDE,
         ARA: {
             ...ARA,
             config: ARA_requestConfig(),
@@ -3603,7 +3616,7 @@ function ARA_showRepairs(repairs) {
     toastr[isProblem ? 'warning' : 'info'](text, 'Absolute RPG Adventure', { escapeHtml: true, timeOut: isProblem ? 10000 : 5000 });
 }
 
-async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = null, options = {}) {
+async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = null, options = {}, capture = null) {
     console.info(ARA_msg_suffix, 'getResult()');
     let r = await ARA_get();
     if (!r) {
@@ -3617,6 +3630,7 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
     const body = {
         ...options,
         omit: ARA_OMIT,
+        include: ARA_INCLUDE,
         lastReply,
         generate_data_prev: ARA_removePrivateFields(generate_data_prev, chat_id),
         ARA: {
@@ -3641,6 +3655,11 @@ async function ARA_getResult(lastReply, chat_id, generate_data_prev, signal = nu
         }
         if (signal?.aborted) {
             return {};
+        }
+        if (capture) {
+            const { lastReply: corrected, sheet, repairs, debugInfo } = data.game ?? {};
+            capture.result = { lastReply: corrected, sheet, repairs, sent: { ...options, lastReply, generate_data_prev: ARA_captureRequest(generate_data_prev) } };
+            capture.debugInfo = debugInfo ?? capture.debugInfo;
         }
         ARA_show(data);
         ARA_showRepairs(data.game?.repairs);
@@ -3726,17 +3745,17 @@ function ARA_getJoin(continued, text) {
  * It's still part of the generation, so the player can't flip to another swipe before the text is in the right one.
  * Returns the text to show, the same one if there's nothing to correct or the game server fails. `continued` is for "continue".
  */
-async function ARA_correctReply(text, { chat_id, generate_data_prev, signal, continued }) {
+async function ARA_correctReply(text, { chat_id, generate_data_prev, signal, continued, capture }) {
     try {
         if (!continued) {
-            const data = await ARA_getResult(text, chat_id, generate_data_prev, signal);
+            const data = await ARA_getResult(text, chat_id, generate_data_prev, signal, {}, capture);
             return { text: data?.game?.lastReply || text };
         }
         // The whole reply, or a result block that started in the first part would be broken
         const { start } = continued;
         const postfix = oai_settings.continue_postfix;
         const join = ARA_getJoin(continued, text)?.join ?? postfix;
-        const data = await ARA_getResult(start + join + text, chat_id, continued.generate_data_prev, signal, { continued: { postfix } });
+        const data = await ARA_getResult(start + join + text, chat_id, continued.generate_data_prev, signal, { continued: { postfix } }, capture);
         const corrected = data?.game?.lastReply;
         if (corrected) {
             if (corrected.startsWith(start)) {
@@ -3818,7 +3837,10 @@ function ARA_createReview(text, { messages, generate_data, game, prefill_message
  * @param {AbortSignal} info.signal Aborted when the player stops
  */
 async function* ARA_finishReply(reply, info) {
-    const { type, game, hasToolCalls, continued, stream, signal } = info;
+    const { type, game, hasToolCalls, continued, stream, signal, capture } = info;
+    if (capture) {
+        Object.assign(capture, { raw: reply, hasToolCalls });
+    }
     if (!game || hasToolCalls || ARA_NOT_A_REPLY.includes(type) || (type === 'continue' && !continued)
         || signal.aborted || !reply?.trim() || promptWasRejectedFinished(reply)) {
         return;
@@ -3826,14 +3848,21 @@ async function* ARA_finishReply(reply, info) {
     let text = reply;
     const review = ARA_createReview(reply, info);
     if (review) {
+        if (capture) {
+            capture.review = { request: ARA_captureRequest(review.request), raw: [] };
+        }
         let attempts = ARA_local?.config?.review?.attempts || 8;
         try {
             while (true) {
                 const controller = abortControllerFrom(signal);
                 const getReview = await processResponseStream('/api/backends/chat-completions/generate', review.request, controller.signal, { stream });
                 let result = '';
+                const attempt = capture?.review.raw.push('') - 1;
                 for await (const chunk of getReview()) {
                     result = chunk.text;
+                    if (capture) {
+                        capture.review.raw[attempt] = result;
+                    }
                     text = review.text + "\n" + result;
                     yield { text, reasoning: chunk.state?.reasoning, logprobs: chunk.logprobs, continued: ARA_getJoin(continued, text) };
                     if (signal.aborted || promptWasRejected(result)) {
@@ -3873,6 +3902,216 @@ async function* ARA_finishReply(reply, info) {
     const corrected = await ARA_correctReply(text, info);
     if (!signal.aborted && (corrected.text !== text || corrected.continued)) {
         yield corrected;
+    }
+}
+
+/** What the bug button saves of the request to the AI. Only these, the others can have keys or addresses */
+const ARA_CAPTURE_SETTINGS = [
+    'chat_completion_source', 'model', 'type', 'stream', 'n',
+    'temperature', 'top_p', 'top_k', 'top_a', 'min_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'seed', 'stop', 'logit_bias',
+    'max_tokens', 'max_completion_tokens', 'reasoning_effort', 'verbosity', 'include_reasoning', 'show_thoughts',
+    'assistant_prefill', 'use_sysprompt', 'custom_prompt_post_processing', 'middleout', 'safe_prompt', 'json_schema', 'tools', 'tool_choice',
+    'enable_web_search', 'provider', 'quantizations', 'allow_fallbacks', 'use_fallback', 'char_name', 'user_name', 'group_names',
+];
+
+/** The last replies, with all that's needed to find out why one was wrong. They stay in this browser, see `ARA_capture` */
+const ARA_captures = localforage.createInstance({ name: 'SillyTavern_ARA_captures' });
+const ARA_CAPTURES_MAX = 10;
+
+function ARA_captureRequest(generate_data) {
+    return Object.fromEntries(ARA_CAPTURE_SETTINGS.concat('messages').filter(name => generate_data[name] !== undefined).map(name => [name, generate_data[name]]));
+}
+
+/** Keys and passwords that are known here, and the long words inside of them, as in "Authorization: Bearer abc..." */
+function ARA_getSecrets(generate_data) {
+    const values = Object.values(ARA_pickFields(generate_data, true)).filter(Boolean).map(value => typeof value === 'string' ? value : JSON.stringify(value));
+    const parts = values.flatMap(value => value.match(/[^\s"',;]{16,}/g) ?? []).filter(part => /\d/.test(part));
+    return [...new Set([ARA.accessToken, ...values, ...parts])].filter(secret => secret?.length >= 8 && secret !== generate_data.model).sort((a, b) => b.length - a.length);
+}
+
+/** Text of a capture, without what is known to be secret, nor images */
+function ARA_captureToText(capture, secrets) {
+    let files = 0;
+    const text = JSON.stringify(capture, (_name, value) => {
+        if (typeof value === 'string' && value.length > 1000 && /^data:|^[A-Za-z0-9+/=]+$/.test(value)) {
+            files += 1;
+            return `[${value.length} characters of a file]`;
+        }
+        return value;
+    });
+    const hidden = secrets.reduce((all, secret) => all.replaceAll(JSON.stringify(secret).slice(1, -1), '[hidden]'), text);
+    return JSON.stringify({ ...JSON.parse(hidden), files });
+}
+
+/** The start of a capture, null for what isn't a reply of the story. `started` is how the message of the chat is found later */
+function ARA_captureStart({ type, chat_id, started, generate_data_prev }) {
+    if (ARA_NOT_A_REPLY.includes(type)) {
+        return null;
+    }
+    // The address can have a password
+    const config = JSON.parse(JSON.stringify(ARA_requestConfig(), (name, value) => name === 'url' || ARA_isPrivateField(name) ? undefined : value));
+    return {
+        chat_id,
+        type: type ?? 'normal',
+        started: new Date(started).toISOString(),
+        sillyTavern: displayVersion,
+        prompt: { generate_data: ARA_captureRequest(generate_data_prev), config },
+        secrets: ARA_getSecrets(generate_data_prev),
+        hasCustomBody: Boolean(generate_data_prev.custom_include_body || generate_data_prev.custom_exclude_body),
+    };
+}
+
+/** After the reply, also if it was stopped. `text` is the one that SillyTavern got */
+function ARA_captureFinish(capture, { text, reasoning, status, error }, { continued, generate_data }) {
+    if (!capture || !text) {
+        return;
+    }
+    const { raw = text, hasToolCalls, ...rest } = capture;
+    const whole = continued ? continued.start + oai_settings.continue_postfix + text : text;
+    ARA_captureSave({
+        ...rest,
+        status,
+        hasToolCalls,
+        error: error ? String(error.message ?? error) : undefined,
+        request: ARA_captureRequest(generate_data),
+        reply: { raw, reasoning, final: continued && capture.result?.lastReply || whole },
+    });
+}
+
+/** The same stream, and its capture is kept when it ends, fails or is stopped */
+function ARA_captureStream(capture, info, streamData) {
+    return !capture ? streamData : async function* () {
+        let last = null;
+        let status = 'stopped';
+        let error = null;
+        try {
+            for await (const chunk of streamData()) {
+                last = chunk;
+                yield chunk;
+            }
+            status = info.signal.aborted ? 'stopped' : 'finished';
+        } catch (err) {
+            status = info.signal.aborted ? 'stopped' : 'failed';
+            error = err;
+            throw err;
+        } finally {
+            ARA_captureFinish(capture, { text: last?.text, reasoning: last?.state?.reasoning, status, error }, info);
+        }
+    };
+}
+
+/** Keeps it in this browser, even if the page is loaded again. Problems here never stop a reply */
+function ARA_captureSave(capture) {
+    if (!capture) {
+        return;
+    }
+    const write = async () => {
+        try {
+            const { secrets, ...saved } = capture;
+            await ARA_captures.setItem(`${saved.started} ${saved.chat_id}`, ARA_captureToText(saved, secrets));
+            const keys = (await ARA_captures.keys()).sort();
+            await Promise.all(keys.slice(0, -ARA_CAPTURES_MAX).map(key => ARA_captures.removeItem(key)));
+        } catch (error) {
+            console.error(ARA_msg_suffix, 'The prompt could not be kept for debugging', error);
+        }
+    };
+    ARA_local.captureSaved = Promise.resolve(ARA_local.captureSaved).then(write);
+}
+
+/** The captures of a chat are deleted with it */
+async function ARA_captureDeleteChat(chat_id) {
+    await ARA_local.captureSaved;
+    const keys = await ARA_captures.keys();
+    await Promise.all(keys.filter(key => key.slice(key.indexOf(' ') + 1) === String(chat_id).replace(/\.jsonl$/, '')).map(key => ARA_captures.removeItem(key)));
+}
+
+/** The one of this message, or null. Two replies can have the same text, so it's only used in the same chat */
+async function ARA_captureFind(message, chat_id) {
+    await ARA_local.captureSaved;
+    const keys = (await ARA_captures.keys()).sort().reverse();
+    const all = await Promise.all(keys.map(async key => JSON.parse(await ARA_captures.getItem(key))));
+    const started = new Date(message.gen_started ?? NaN).getTime();
+    return all.find(capture => new Date(capture.started).getTime() === started)
+        ?? all.find(capture => capture.chat_id === chat_id && capture.reply && ARA_isSameText(capture.reply.final, message.mes))
+        ?? null;
+}
+
+function ARA_isSameText(a, b) {
+    const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+    return clean(a) === clean(b);
+}
+
+/** What the player downloads. `missing` says what couldn't be saved, so nobody takes it for complete */
+function ARA_captureFile(capture, message) {
+    const { reply, result, prompt, request, before, debugInfo } = capture;
+    const missing = [
+        capture.status === 'stopped' && 'The end of the reply: it was stopped.',
+        capture.status === 'failed' && `The end of the reply: there was an error. ${capture.error ?? ''}`.trim(),
+        capture.hasToolCalls && 'The corrected reply and the stats after it: this reply only called tools.',
+        !result && capture.status === 'finished' && !capture.hasToolCalls && 'The corrected reply and the stats after it: the game server did not answer.',
+        result && !result.lastReply && 'The corrected reply: the game server had an error.',
+        capture.usedServer === false && 'The prompt of the game server: it had an error, so the AI got the one of SillyTavern.',
+        before === undefined && 'The stats before the reply.',
+        !debugInfo && 'The version and the sign rules of the game server: it is too old to send them.',
+        capture.files > 0 && `${capture.files} images or files of the prompt, only their size is here.`,
+        capture.hasCustomBody && 'The custom body of the API connection: it was used, but it could have keys.',
+        reply && !ARA_isSameText(reply.final, message.mes) && 'The text of the chat is not the one that was received, both are here. It was edited, it is another of several swipes, or SillyTavern changed it, for example with a regex.',
+    ].filter(Boolean);
+    return {
+        format: 1,
+        captured: new Date().toISOString(),
+        missing,
+        versions: { sillyTavern: capture.sillyTavern, gameServer: debugInfo?.server ?? null },
+        reply: {
+            chat_id: capture.chat_id,
+            type: capture.type,
+            started: capture.started,
+            status: capture.status,
+            /** As the AI wrote it. For "continue", only what it added */
+            raw: reply?.raw ?? null,
+            reasoning: reply?.reasoning || null,
+            /** The second request, that asks for the results. `raw` has each answer of it */
+            review: capture.review ?? null,
+            corrected: result?.lastReply ?? null,
+            inChat: message.mes,
+        },
+        stats: { before: before ?? null, after: result?.sheet ?? null },
+        repairs: result?.repairs ?? [],
+        unclear: debugInfo?.unclear ?? [],
+        signs: debugInfo?.signs ?? null,
+        /** What SillyTavern sent to the AI */
+        request: request ?? null,
+        /** Requests to the game server, to read this reply again: `/prompt` and then `/getResult`. Without the login */
+        replay: { prompt, getResult: result?.sent ?? null },
+    };
+}
+
+/** The bug button of the panel: downloads what made the last reply of this chat */
+async function ARA_capture() {
+    try {
+        const message = chat.findLast(({ is_user, is_system }) => !is_user && !is_system);
+        // `isGenerating` is also true when SillyTavern isn't connected to an AI, as after loading the page
+        if (is_send_press) {
+            toastr.warning(ARA_msg_suffix + ' Wait until the reply is finished');
+            return;
+        }
+        const chat_id = getCurrentChatId();
+        const capture = message && chat_id ? await ARA_captureFind(message, chat_id) : null;
+        if (!capture) {
+            toastr.warning(`${ARA_msg_suffix} Nothing was saved, the prompt of the last reply isn't in this browser. It only has the last ${ARA_CAPTURES_MAX} replies that were written in it with the RPG on`);
+            return;
+        }
+        const file = ARA_captureFile(capture, message);
+        download(JSON.stringify(file, null, 2), `ARA capture ${capture.started.replaceAll(':', '-').slice(0, 19)}.json`, 'application/json');
+        const warning = 'It has the whole prompt, with the card and the story, but not your keys or login.';
+        if (file.missing.length > 0) {
+            toastr.warning(`The prompt was downloaded, but it isn't complete. Missing: ${file.missing.join(' ')} ${warning}`, 'Absolute RPG Adventure', { escapeHtml: true, timeOut: 15000 });
+        } else {
+            toastr.success(`The prompt was downloaded. ${warning}`, 'Absolute RPG Adventure', { escapeHtml: true });
+        }
+    } catch (error) {
+        console.error(error);
+        toastr.error(`${ARA_msg_suffix} The prompt couldn't be captured: ${error?.message ?? error}`, '', { escapeHtml: true });
     }
 }
 
@@ -5466,9 +5705,16 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
     let generate_data_prev = generate_data;
     let prefill_message = null;
     let game = null;
+    let capture = null;
     if (power_user.absoluteRPGAdventure && chat_id) {
+        capture = ARA_captureStart({ type, chat_id, started: generation_started, generate_data_prev });
         try {
             const data = await ARA_prompt(generate_data, chat_id, signal);
+            if (capture) {
+                capture.before = data?.game?.sheet;
+                capture.debugInfo = data?.game?.debugInfo;
+                capture.usedServer = Boolean(data?.generate_data);
+            }
             if (data && data.generate_data) {
                 game = data.game
                 generate_data = data.generate_data;
@@ -5537,7 +5783,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
         }
     }
     const continued = game && ARA_getContinued(type, generate_data_prev);
-    const finishInfo = { type, game, messages, generate_data, generate_data_prev, prefill_message, continued, chat_id, stream, signal };
+    const finishInfo = { type, game, messages, generate_data, generate_data_prev, prefill_message, continued, chat_id, stream, signal, capture };
     const controllerStream = abortControllerFrom(signal);
     const signalStream = controllerStream.signal;
 
@@ -5557,7 +5803,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
         const eventStream = getEventSourceStream();
         response.body.pipeThrough(eventStream);
         const reader = eventStream.readable.getReader();
-        return async function* streamData() {
+        return ARA_captureStream(capture, finishInfo, async function* streamData() {
             let text = '';
             const swipes = [];
             const toolCalls = [];
@@ -5600,7 +5846,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
                 yield { text: step.text, swipes, logprobs: step.logprobs, toolCalls, state, continued: step.continued };
             }
             return;
-        };
+        });
     } else {
         const data = await response.json();
 
@@ -5635,6 +5881,10 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } =
                 ARA_addReasoning(data, reasoning);
             }
             data.continued = last.continued;
+        }
+        if (capture) {
+            const text = extractMessageFromData(data, 'openai');
+            ARA_captureFinish(capture, { text, reasoning: extractReasoningFromData(data), status: signal.aborted ? 'stopped' : 'finished' }, finishInfo);
         }
 
         return data;

@@ -424,7 +424,7 @@ export let settingsReady = false;
 let currentVersion = '0.0.0';
 export let displayVersion = 'SillyTavern';
 
-let generation_started = new Date();
+export let generation_started = new Date();
 /** @type {Character[]} */
 export let characters = [];
 /**
