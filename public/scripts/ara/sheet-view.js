@@ -17,7 +17,7 @@ const find = (selector) => document.querySelector(selector);
 
 /** `{ chat_id, sheet, context, unclear, date }` of the open chat, or null */
 let current = null;
-/** Draws the text of a sheet, in `openai.js` */
+/** Draws the text of a sheet, see `sheet-html.js` */
 let render = () => { };
 /** `ui` of the settings */
 let getSettings = () => ({});
@@ -156,12 +156,14 @@ export function initSheetView(options) {
             name: 'edit', iconName: 'fa-pen-to-square', text: 'Correct', title: 'Correct a stat that the AI got wrong', ...createStatEditor({
                 getGame: getShownGame, getReply: options.getReply, request: options.requestEdit,
                 saveReply: async (reply, text, game) => {
-                    openTool.isSaving = true;
+                    // Another tool or another chat can be opened until it's saved
+                    const tool = openTool;
+                    tool.isSaving = true;
                     try {
                         await options.saveReply(reply, text);
-                        updateSheet({ ...game, chat_id: current.chat_id, debugInfo: { unclear: [] } });
+                        updateSheet({ ...game, chat_id: reply.chat_id, debugInfo: { unclear: [] } });
                     } finally {
-                        openTool.isSaving = false;
+                        tool.isSaving = false;
                     }
                 },
             }),
