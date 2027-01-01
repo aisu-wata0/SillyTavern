@@ -85,6 +85,16 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
                 read: () => ({ value: getTexts() }),
             };
         },
+        step: ({ label }) => {
+            const input = createInput('text', '', `New step of ${label}`, { placeholder: 'Add a step' });
+            return {
+                className: 'ara-stat-step',
+                elements: [input],
+                isChanged: () => input.value.trim() !== '',
+                isValid: () => true,
+                read: () => ({ value: input.value.trim() }),
+            };
+        },
     };
     KINDS.number_max = KINDS.number;
 
