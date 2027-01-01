@@ -62,7 +62,6 @@
 }
 
 .ara-header {
-    flex-wrap: nowrap;
     padding: 0 8px;
 }
 
@@ -71,7 +70,7 @@
     flex: 1;
     align-items: center;
     gap: 6px;
-    min-width: 0;
+    min-width: max-content;
     cursor: pointer;
 }
 
