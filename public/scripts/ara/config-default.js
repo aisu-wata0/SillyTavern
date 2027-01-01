@@ -432,7 +432,7 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
       /** List over the sheet, with what the last reply changed */
       lastChanges: true,
       /** Warns when a line of the results looks like a stat, but couldn't be read */
-      unclearWarning: false,
+      unclearWarning: true,
       /** The main stats over the message box */
       miniSheet: true,
       /** Which ones, by their names. Empty chooses them by itself */
