@@ -182,6 +182,43 @@
     font-weight: 600;
 }
 
+/* Results in the replies, see `result-blocks.js` */
+.mes_text pre code.ara-results {
+    border-left: 3px solid #5c7cfa;
+    line-height: 1.55;
+    white-space: pre-wrap;
+}
+
+.ara-part-name {
+    font-weight: 600;
+}
+
+.ara-part-plus {
+    color: #66bb6a;
+    font-weight: 600;
+}
+
+.ara-part-minus {
+    color: #ef7a73;
+    font-weight: 600;
+}
+
+.ara-part-number {
+    color: #ffca6a;
+}
+
+.ara-part-total {
+    opacity: 0.65;
+}
+
+.ara-line-good {
+    color: #8fd694;
+}
+
+.ara-line-news {
+    color: #90caf9;
+}
+
 .ara-numbers {
     display: grid;
     grid-template-columns: 1fr auto;

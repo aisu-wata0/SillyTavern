@@ -92,7 +92,8 @@ import ARA_CONFIG_OLD_DEFAULTS from './ara/config-old-defaults.js';
 import { createConfigStore, getOverrides, isSavedAsOverrides, parseConfigText, toSavedText, withoutOldDefaults } from './ara/config-store.js';
 import { createConfigForm } from './ara/config-form.js';
 import { ARA_checkServer, ARA_initPanel, ARA_showLogin } from './ara/panel.js';
-import { initSheetView, updateSheet } from './ara/sheet-view.js';
+import { initResultBlocks, updateResultBlocks } from './ara/result-blocks.js';
+import { initSheetView, updateSettings, updateSheet } from './ara/sheet-view.js';
 import { COMETAPI_IGNORE_PATTERNS, IGNORE_SYMBOL, MEDIA_DISPLAY, MEDIA_TYPE } from './constants.js';
 import { syncNanoGptProvidersForModel, syncOpenRouterProvidersForModel, updateNanoGptProvidersWarning, updateOpenRouterProvidersWarning } from './textgen-models.js';
 
@@ -2076,6 +2077,7 @@ try {
 } catch (error) {
     console.error('hljs.addPlugin', error);
 }
+initResultBlocks({ isEnabled: () => power_user.absoluteRPGAdventure && ARA_local.config.ui.decorateResults });
 
 function HTMLElementCodeHighlight(el, add_copyButton = true) {
     try {
@@ -2123,6 +2125,10 @@ const ARA_configStore = createConfigStore({
         ARA_local.config_text = toSavedText(store.saved);
         localStorage.setItem('ARA_local.config_text', ARA_local.config_text);
         ARA_local.configForm?.update(change);
+        if (ARA_local.configForm) {
+            updateResultBlocks();
+            updateSettings();
+        }
         if (change) {
             console.info(ARA_msg_suffix, 'config_overrides =', store.usedOverrides);
             if (change.isChat) {
@@ -2287,7 +2293,7 @@ const ARAonLoad = () => {
     eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => ARA_configStore.moveCard(from, to));
     eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => ARA_configStore.moveCard(character?.avatar, null));
     ARA_initPanel({ getServerUrl: () => ARA_local.config.url });
-    initSheetView({ render: ARA_drawSheet });
+    initSheetView({ render: ARA_drawSheet, getSettings: () => ARA_local.config.ui });
 
     // # summary
     /** @type {HTMLInputElement} */

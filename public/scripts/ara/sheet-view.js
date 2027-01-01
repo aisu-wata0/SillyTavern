@@ -14,6 +14,8 @@ const find = (selector) => document.querySelector(selector);
 let current = null;
 /** Draws the text of a sheet, in `openai.js` */
 let render = () => { };
+/** `ui` of the settings */
+let getSettings = () => ({});
 const listeners = [];
 
 export const getShownGame = () => current;
@@ -41,7 +43,7 @@ export function drawSheet(sheet) {
     } else {
         element.replaceChildren(...(hasContent(sheet) ? [createNumbersList(sheet)] : []));
     }
-    find('#ARA-sheet-changes').replaceChildren(...[sheet && createChangesList(sheet)].filter(Boolean));
+    find('#ARA-sheet-changes').replaceChildren(...[sheet && getSettings().lastChanges && createChangesList(sheet)].filter(Boolean));
 }
 
 function show() {
@@ -49,6 +51,9 @@ function show() {
     ARA_showHasSheet(hasContent(current?.sheet));
     listeners.forEach(listener => listener(current));
 }
+
+/** The settings changed, and they say what is shown */
+export const updateSettings = show;
 
 /** The oldest ones are deleted, a chat gets its sheet again with its next message */
 async function save(game) {
@@ -98,7 +103,7 @@ async function onChatChanged() {
 const removeExtension = (name) => String(name).replace(/\.jsonl$/, '');
 
 export function initSheetView(options) {
-    render = options.render;
+    ({ render, getSettings } = options);
     find('#ARA-sheet-top').append(make('div', { id: 'ARA-sheet-changes' }));
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     for (const event of [event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
