@@ -989,3 +989,18 @@ textarea.ara-json {
 .ara-notice-item .ara-toolbar:empty {
     display: none;
 }
+
+.ara-prefill-question {
+    text-align: left;
+}
+
+.ara-prefill-question h3 {
+    text-align: center;
+}
+
+.ara-prefill-question blockquote {
+    overflow: auto;
+    max-height: 30vh;
+    margin: 10px 0;
+    white-space: pre-wrap;
+}

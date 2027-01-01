@@ -39,7 +39,7 @@ async function run({
 }) {
     const controller = new AbortController();
     const stop = () => controller.abort(STOP);
-    const seen = { results: [], summaries: 0, downloads: [], errors: [], toasts: [], requests: [], sent: [], prompts: [], shown: [], aborted: 0, asked: 0 };
+    const seen = { changes: [], opened: [], results: [], summaries: 0, downloads: [], errors: [], toasts: [], requests: [], sent: [], prompts: [], shown: [], aborted: 0, asked: 0 };
     const answers = [...ai];
     /** Fails when it's aborted, as the browser does */
     const abortable = (signal, value) => new Promise((resolve, reject) => {
@@ -108,9 +108,9 @@ async function run({
         return { ok: true, body: { pipeThrough() { } } };
     };
     Object.assign(globalThis, { fetch });
-    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings } };
+    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings }, ui: { continuePrefill: page.continuePrefill ?? 'ask' } };
     const ofPage = {
-        oai_settings: { continue_postfix: ' ' },
+        oai_settings: { continue_postfix: ' ', ...page.oai_settings },
         // Each request reads its own answer
         getEventSourceStream: () => { const mine = streams.at(-1); return { readable: { getReader: () => mine } }; },
         tryParseStreamingError() { }, parseChatCompletionLogprobs() { }, checkQuotaError() { }, checkModerationError() { }, getRequestHeaders: () => ({}),
@@ -120,13 +120,15 @@ async function run({
     const extractReasoningFromData = (data) => data.choices?.[0]?.message?.reasoning ?? '';
     const fakes = {
         'lib.js': { localforage: { createInstance: () => storageCreate(page.storage) } },
-        'script.js': { chat: [{ mes: shown }], displayVersion: 'SillyTavern 1', generation_started: new Date('2027-01-01T10:00:00Z'), getCurrentChatId: () => 'chat', isGenerating: () => false, extractMessageFromData, getRequestHeaders: () => ({}), ...page.script },
+        'script.js': { chat: [{ mes: shown }], displayVersion: 'SillyTavern 1', generation_started: new Date('2027-01-01T10:00:00Z'), getCurrentChatId: () => 'chat', isGenerating: () => false, extractMessageFromData, getRequestHeaders: () => ({}), substituteParams: (text) => text, stopGeneration: stop, ...page.script },
         'events.js': { eventSource: eventsCreate(), event_types: eventTypes },
         'openai.js': ofPage, 'sse-stream.js': ofPage, 'tool-calling.js': ofPage, 'reasoning.js': { extractReasoningFromData },
-        'popup.js': { Popup: { show: { input: async () => { seen.asked += 1; return retry; } } } },
+        'popup.js': { Popup: page.Popup ?? { show: { input: async () => { seen.asked += 1; return retry; } } }, POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null }, POPUP_TYPE: {} },
+        'ara/chat-id.js': { chatIdentityGet: async () => ({}) },
+        'ara/dom.js': { make: (tag, options) => ({ tag, ...options, addEventListener(name, listener) { this[name] = listener; } }) },
         'utils.js': { download: (text, name) => seen.downloads.push({ name, file: JSON.parse(text) }) },
         'ara/login.js': { loginRequire: () => ({ id: '42' }), loginGet: () => ({ id: '42', accessToken: 'token-of-discord' }) },
-        'ara/player-config.js': { rpgIsOn: () => enabled, configGet: () => config, configGetForServer: () => ({}) },
+        'ara/player-config.js': { rpgIsOn: () => enabled, configGet: () => config, configGetForServer: () => ({}), configSet: (...change) => seen.changes.push(change), settingOpen: (path) => seen.opened.push(path) },
         'ara/sheet-view.js': { sheetUpdate: (game) => seen.shown.push(game) },
         'ara/summaries.js': { summariesUpdate() { }, summariesWait: async () => { }, summaryMakeAhead: () => { seen.summaries += 1; }, summaryMakeForPrompt: async () => assert.fail(), ...page.summaries },
         'ara/notices.js': {
@@ -312,6 +314,69 @@ test('continue sends the whole reply, and only its end is added', async () => {
         const stopped = await run({ stream, type: 'continue', stopAt: 'ai 1', chat: [{ role: 'assistant', content: 'Hello' }] });
         assert.deepStrictEqual([stopped.text.trim(), stopped.results.length], ['Hello', 0]);
     }
+});
+
+const PRESET = 'Sure, here it is:';
+const START = 'The goblin';
+/** The ways that SillyTavern has of sending a prefill in "continue" */
+const WAYS = {
+    nudge: { chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: START }, { role: 'system', content: 'Continue' }, { role: 'assistant', content: PRESET }], clean: ['I attack', START, 'Continue'] },
+    last: { page: { oai_settings: { continue_prefill: true, prompts: [{ role: 'assistant', content: PRESET }] } }, chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: PRESET }, { role: 'assistant', content: START }], clean: ['I attack', START] },
+    claude: { page: { oai_settings: { continue_prefill: true, assistant_prefill: PRESET } }, chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: `${PRESET}\n\n${START}` }], clean: ['I attack', START] },
+    'claude with nudge': { data: { assistant_prefill: PRESET }, chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: START }, { role: 'system', content: 'Continue' }], clean: ['I attack', START, 'Continue'] },
+};
+const continued = (way, page) => runBoth({ type: 'continue', shown: START, ai: ['falls.'], ...WAYS[way], page: { ...WAYS[way].page, ...page } });
+const contents = ({ messages }) => messages.map(({ content }) => content);
+
+test('in "continue", the prefill goes to the AI as it was or not at all, and never to the game server', async () => {
+    for (const [way, { chat, clean, data }] of Object.entries(WAYS)) {
+        const used = await continued(way, { continuePrefill: 'use' });
+        assert.deepStrictEqual(contents(used.sent[0]), chat.map(({ content }) => content), way);
+        assert.strictEqual(used.sent[0].assistant_prefill, data?.assistant_prefill, way);
+        const skipped = await continued(way, { continuePrefill: 'skip' });
+        assert.deepStrictEqual(contents(skipped.sent[0]), clean, way);
+        assert.ok(!skipped.sent[0].assistant_prefill, way);
+        for (const { results, text } of [used, skipped]) {
+            assert.strictEqual(text, 'The goblin falls.', way);
+            assert.strictEqual(results[0].replyLast, 'The goblin falls.', way);
+            assert.deepStrictEqual(contents(results[0].generate_data_prev), clean.filter(content => content !== START), way);
+        }
+    }
+});
+
+test('the player is asked about the prefill in "continue", only if there is one', async () => {
+    const popups = [];
+    const popupCreate = (answer) => class {
+        constructor(content) {
+            popups.push(this);
+            this.parts = content;
+        }
+        show() {
+            return new Promise(resolve => {
+                this.completeCancelled = () => resolve(null);
+                answer(this, resolve);
+            });
+        }
+    };
+    const parts = [];
+    const dom = { 'ara/dom.js': { make: (tag, options) => { const element = { tag, ...options, addEventListener(name, listener) { this[name] = listener; } }; parts.push(element); return element; } } };
+    const ask = async (way, answer) => await run({ stream: true, type: 'continue', shown: START, ai: ['falls.'], ...WAYS[way], page: { fakes: dom, Popup: popupCreate(answer) } });
+    const last = (tag) => parts.findLast(part => part.tag === tag);
+
+    const used = await ask('nudge', (_popup, resolve) => resolve(1));
+    assert.deepStrictEqual([contents(used.sent[0]).at(-1), used.changes], [PRESET, []]);
+    const skipped = await ask('nudge', (_popup, resolve) => { last('input').checked = true; resolve(2); });
+    assert.deepStrictEqual(contents(skipped.sent[0]).at(-1), 'Continue');
+    assert.deepStrictEqual(skipped.changes.map(([path, value]) => [path, value]), [[['ui', 'continuePrefill'], 'skip']]);
+    const stopped = await ask('nudge', (_popup, resolve) => { last('input').checked = true; resolve(null); });
+    assert.deepStrictEqual([stopped.sent.length, stopped.failed, stopped.errors, stopped.changes, stopped.opened], [0, STOP, [], [], []]);
+    const opened = await ask('nudge', () => last('a').click({ preventDefault() { } }));
+    assert.deepStrictEqual([opened.sent.length, opened.failed, opened.opened], [0, STOP, [['ui', 'continuePrefill']]]);
+
+    const count = popups.length;
+    await run({ stream: true, type: 'continue', shown: START, ai: ['falls.'], chat: WAYS.nudge.chat.slice(0, -1), page: { Popup: popupCreate(() => assert.fail()) } });
+    await run({ stream: true, page: { Popup: popupCreate(() => assert.fail()) } });
+    assert.strictEqual(popups.length, count);
 });
 
 test('one toast tells what was repaired, without HTML', async () => {

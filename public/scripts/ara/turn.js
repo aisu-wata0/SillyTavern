@@ -14,10 +14,11 @@ import { ToolManager } from '../tool-calling.js';
 import { controllerCreateFrom } from './abort.js';
 import { AiError, aiRequest } from './ai-request.js';
 import { captureAddPrompt, captureAddReply, captureAddResult, captureAddReview, captureFinish, captureStart } from './capture.js';
+import { continueGetOptions, continuePrefillIsUsed } from './continue-prefill.js';
 import { errorGetText, logError } from './log.js';
 import { noticeClose, noticeShow, noticesReplyStart } from './notices.js';
 import { loginRequire } from './login.js';
-import { continuedGet, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused } from './messages-text.js';
+import { continuedGet, continuePrefillTake, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused } from './messages-text.js';
 import { configGet, rpgIsOn } from './player-config.js';
 import { privateFieldsRestore, privateFieldsTake } from './private-fields.js';
 import { serverRequest } from './server.js';
@@ -46,10 +47,10 @@ const gameCheckError = (game) => {
 // # Prompt
 
 /** Asks the game server for the prompt. Without it the message isn't sent: the AI would get the card with its code, and no sheet */
-async function promptGet(generate_data, { chat_id, signal }) {
+async function promptGet(generate_data, { type, chat_id, signal }) {
     loginRequire();
     await summariesWait(signal);
-    let data = await serverRequest('/prompt', { generate_data: privateFieldsTake(generate_data, chat_id) }, { chat_id, signal });
+    let data = await serverRequest('/prompt', { generate_data: privateFieldsTake(generate_data, chat_id), isContinue: type === 'continue' }, { chat_id, signal });
     gameCheckError(data.game);
     gameShow(data.game);
     if (data.game?.summary_request) {
@@ -283,10 +284,21 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
     }
     noticesReplyStart();
     const capture = captureStart({ type, chat_id, started: generation_started, generate_data });
-    const prefill = prefillFind(messages, type);
+    let prefill = prefillFind(messages, type);
+    let prefillAdd = (data) => data;
+    if (type === 'continue') {
+        const taken = continuePrefillTake(generate_data, continueGetOptions(chat.at(-1)?.mes));
+        if (taken.text !== null) {
+            generate_data = taken.generate_data;
+            if (await continuePrefillIsUsed(taken.text, signal)) {
+                prefill = taken.prefill;
+                prefillAdd = taken.add;
+            }
+        }
+    }
     let prompt;
     try {
-        prompt = await promptGet(generate_data, { chat_id, signal });
+        prompt = await promptGet(generate_data, { type, chat_id, signal });
     } catch (error) {
         if (signal.aborted) {
             throw signal.reason;
@@ -299,7 +311,8 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
     }
     noticeClose(NOT_SENT);
     const { game } = prompt;
-    const request = { ...prompt.generate_data, messages: promptComplete(prompt.generate_data.messages, { prefill, planningStr: game.planningStr }) };
+    const messagesReady = promptComplete(prompt.generate_data.messages, { prefill: type === 'continue' ? null : prefill, planningStr: game.planningStr });
+    const request = prefillAdd({ ...prompt.generate_data, messages: messagesReady });
     captureAddPrompt(capture, { game, generate_data: request });
 
     const { controller, release } = controllerCreateFrom(signal);

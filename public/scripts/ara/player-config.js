@@ -16,7 +16,7 @@ import { configStoreCreate, overridesGet, isSavedAsOverrides, namesUpdate, confi
 import { make } from './dom.js';
 import { errorGetText, logError } from './log.js';
 import { noticeShow } from './notices.js';
-import { serverCheck } from './panel.js';
+import { panelOpenTab, serverCheck } from './panel.js';
 import { resultBlocksUpdate } from './result-blocks.js';
 import { sheetSettingsUpdate } from './sheet-view.js';
 
@@ -46,6 +46,26 @@ const store = configStoreCreate({
 export const rpgIsOn = () => power_user.absoluteRPGAdventure;
 /** What is used now: the settings of the open chat, with all the layers */
 export const configGet = () => store.config;
+/** Changes a setting from outside of the form. It's changed where the open chat has it: in the chat, in the card, or for all the chats */
+export function configSet(path, value, label) {
+    const before = store.scope;
+    for (const scope of ['chat', 'card', 'all']) {
+        if (!store.canUse(scope)) {
+            continue;
+        }
+        store.scopeSet(scope);
+        if (scope === 'all' || store.isOverridden(path)) {
+            store.set(path, value, label);
+            break;
+        }
+    }
+    store.scopeSet(before);
+}
+/** Opens the panel in a setting */
+export function settingOpen(path) {
+    panelOpenTab('settings');
+    form.open(path);
+}
 /** What the settings of SillyTavern save */
 export const configGetSaved = () => textSaved;
 /** Only what is different from the defaults. The server doesn't use what is only shown here, and another config makes it build the sheet again */

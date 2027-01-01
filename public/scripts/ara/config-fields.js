@@ -72,6 +72,11 @@ export const SECTIONS = [
         },
     },
     {
+        title: 'Continue', icon: 'fa-forward', fields: {
+            'ui.continuePrefill': { label: 'Use the prefill in "continue"', type: 'select', options: { ask: 'Ask each time', use: 'Use it', skip: 'Don\'t use it' }, help: 'The prefill is the start of the reply that your preset has. In "continue", the message already has a start.' },
+        },
+    },
+    {
         title: 'Game server', icon: 'fa-server', fields: {
             'url': { label: 'Address', type: 'url', help: 'Only change it to use another game server.' },
             'request_timeout_ms': { label: 'Longest wait for a prompt', ...seconds },

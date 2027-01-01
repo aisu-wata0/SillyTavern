@@ -691,5 +691,17 @@ export function configFormCreate(root, store, { getOldText = () => null } = {}) 
     pressedSet(changedButton, false);
     completeSet(false);
     update();
-    return { update };
+    /** Shows a setting, whatever was being shown */
+    function open(path) {
+        if (form.hidden) {
+            viewButton.click();
+        }
+        search.value = '';
+        onlyChanged = false;
+        filter();
+        reveal(path);
+        rows.get(JSON.stringify(path))?.element.focus({ preventScroll: true });
+    }
+
+    return { update, open };
 }

@@ -442,6 +442,8 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
       contextMeter: true,
       /** The keys 1 to 9 pick a choice, when nothing is being written */
       choiceKeys: false,
+      /** If the prefill of the preset is used in "continue": 'ask' each time, 'use' or 'skip' */
+      continuePrefill: 'ask',
     },
 
     voting: {
