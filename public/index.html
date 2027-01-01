@@ -6025,25 +6025,20 @@
                             <i class="checked fa-solid fa-lock right_menu_button"></i>
                         </label>
                     </div>
-                    <label class="checkbox_label ara-title" for="absoluteRPGAdventure" title="Turns the RPG on or off. Your messages only go through the game server when it's on">
-                        <input id="absoluteRPGAdventure" type="checkbox" />
-                        <h3>Absolute RPG Adventure</h3>
+                    <label class="ara-switch" for="absoluteRPGAdventure" title="Absolute RPG Adventure. Your messages only go through the game server when it's on">
+                        <input id="absoluteRPGAdventure" type="checkbox" role="switch" />
+                        <h3>RPG</h3>
                     </label>
-                </div>
-
-                <div class="ara-toolbar">
-                    <a id="ARAauthURI" class="ara-login">
-                        <div id="absoluteRPGAdventureLoggedIn" class="menu_button ara-button">Log in with Discord</div>
-                    </a>
-                    <button id="ARA-server" type="button" class="menu_button ara-button" data-state="unknown" title="Click to check the game server">
+                    <a id="ARAauthURI" class="ara-login menu_button ara-button redWarningBG">Log in with Discord</a>
+                    <button id="ARA-server" type="button" class="menu_button ara-button" data-state="unknown" aria-expanded="false" aria-controls="ARA-details" title="Login and game server">
                         <i class="fa-solid fa-circle"></i>
                         <span id="ARA-server-text">Server</span>
                     </button>
-                    <div id="ARA_button_capture" class="menu_button ara-button" title="Downloads the whole prompt of the last reply, what the AI wrote, and the stats before and after it. To find out why the AI or the game got something wrong. It has no keys or login, but it has the card and the story.">
+                    <button id="ARA_button_capture" type="button" class="menu_button ara-button" aria-label="Capture prompt for debugging" title="Capture prompt for debugging: downloads the whole prompt of the last reply, what the AI wrote, and the stats before and after it. To find out why the AI or the game got something wrong. It has no keys or login, but it has the card and the story.">
                         <i class="fa-solid fa-bug"></i>
-                        <span>Capture prompt for debugging</span>
-                    </div>
+                    </button>
                 </div>
+                <div id="ARA-details" class="ara-details" hidden></div>
 
                 <div class="ara-tabs" role="tablist">
                     <button type="button" role="tab" data-tab="sheet" aria-controls="ARA-tab-sheet" aria-selected="true"><i class="fa-solid fa-scroll"></i> Sheet</button>
@@ -6052,8 +6047,9 @@
                 </div>
 
                 <div id="ARA-tab-sheet" role="tabpanel">
+                    <div id="ARA-sheet-top"></div>
                     <div id="ARA-sheet"></div>
-                    <div class="ara-empty">The character sheet appears here after you send a message to a card with a game.</div>
+                    <div id="ARA-start"></div>
                 </div>
 
                 <div id="ARA-tab-summary" role="tabpanel" hidden>
@@ -6068,6 +6064,7 @@
                             <div id="ARA-summary-idxEndGlobal_last"></div>
                         </div>
                         <h4 id="ARA-summary_title"></h4>
+                        <small id="ARA-summary-draft" class="ara-draft" role="status" hidden>Your changes aren't saved yet.</small>
 
                         <textarea id="ARA-summary_text" class="text_pole ara-text" aria-label="Summary"></textarea>
 
@@ -6081,6 +6078,10 @@
                                 <i class="fa-solid fa-repeat"></i>
                                 <span id="ARA_button_summary_regenerate_text">Write again</span>
                             </div>
+                            <button id="ARA_summary_discard" type="button" class="menu_button ara-button" title="Show the saved summary again" hidden>
+                                <i class="fa-solid fa-xmark"></i>
+                                <span>Discard</span>
+                            </button>
                             <div id="ARA-summary_title_button" style="display: none;" class="menu_button ara-button">Cancel</div>
                         </div>
                         <small class="ara-help">A change is used from the next message or swipe on. When summaries are made ahead of time, the last one is for your next message, and swipes use the one before it.</small>

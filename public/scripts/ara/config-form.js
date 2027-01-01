@@ -1,27 +1,8 @@
 /** The settings as a form and as JSON, in the RPG panel. What they do is in `config-store.js` */
 import { copyText, download } from '../utils.js';
+import { button, icon, make, setDisabled, setPressed } from './dom.js';
 import { SECTIONS, UNUSED } from './config-fields.js';
 import { findProblems, getOverrides, getSetting, isSame, listSettings, mergeConfig, parseConfigText } from './config-store.js';
-
-/** Makes an element. `props` are its properties, and `dataset`, `style` and `on` have more than one */
-function make(tag, props = {}, ...children) {
-    const { dataset = {}, on = {}, attributes = {}, ...others } = props;
-    const element = Object.assign(document.createElement(tag), others);
-    Object.assign(element.dataset, dataset);
-    Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
-    Object.entries(on).forEach(([name, listener]) => element.addEventListener(name, listener));
-    element.append(...children.filter(child => child !== null));
-    return element;
-}
-const icon = (name) => make('i', { className: `fa-solid ${name}` });
-const button = (iconName, text, title, onclick, className = '') => make('button', { type: 'button', className: `menu_button ara-button ${className}`, title, on: { click: onclick } },
-    icon(iconName), text ? make('span', { textContent: text }) : null);
-
-/** A button that can't be used now stays focused, or else Ctrl+Z would stop working after the last undo */
-function setDisabled(element, isDisabled) {
-    element.setAttribute('aria-disabled', String(isDisabled));
-    element.classList.toggle('ara-disabled', isDisabled);
-}
 
 function checkRegex(text) {
     try {

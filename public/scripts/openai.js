@@ -90,6 +90,7 @@ import ARA_CONFIG_OLD_DEFAULTS from './ara/config-old-defaults.js';
 import { createConfigStore, getOverrides, isSavedAsOverrides, parseConfigText, toSavedText, withoutOldDefaults } from './ara/config-store.js';
 import { createConfigForm } from './ara/config-form.js';
 import { ARA_checkServer, ARA_initPanel, ARA_showLogin } from './ara/panel.js';
+import { initSheetView, updateSheet } from './ara/sheet-view.js';
 import { COMETAPI_IGNORE_PATTERNS, IGNORE_SYMBOL, MEDIA_DISPLAY, MEDIA_TYPE } from './constants.js';
 import { syncNanoGptProvidersForModel, syncOpenRouterProvidersForModel, updateNanoGptProvidersWarning, updateOpenRouterProvidersWarning } from './textgen-models.js';
 
@@ -1760,6 +1761,8 @@ let ARA_local = {
         idxEndGlobal: '-1',
     },
     regeneratingSummary: false,
+    /** See `ARA_summary_getDraftKey` */
+    summaryDrafts: new Map(),
     /** Promise of the summaries that are being made, see `ARA_summary_exclusive` */
     summaryRunning: null,
     /** By chat_id, see `ARA_removePrivateFields` */
@@ -1929,6 +1932,31 @@ function chat_summaries_keys(chat) {
     return Object.keys(chat.summaries);
 }
 
+/** What the player wrote in a summary and didn't save is kept with this key, or else another summary would replace it */
+const ARA_summary_getDraftKey = (idx = ARA_local.summary_current.idxEndGlobal) => JSON.stringify([ARA_local.summary_current.chat_id, String(idx)]);
+
+/** Keeps what is written in the summary, if it's different from the saved one */
+function ARA_summary_onInput() {
+    const saved = ARA_local.chats[ARA_local.summary_current.chat_id]?.summaries?.[ARA_local.summary_current.idxEndGlobal]?.summary?.summary;
+    const text = document.querySelector('#ARA-summary_text').value;
+    if (text === saved) {
+        ARA_local.summaryDrafts.delete(ARA_summary_getDraftKey());
+    } else {
+        ARA_local.summaryDrafts.set(ARA_summary_getDraftKey(), text);
+    }
+    ARA_summary_showDraft();
+}
+
+/** Shows if this summary has changes that aren't saved, and which others do */
+function ARA_summary_showDraft() {
+    const isDraft = ARA_local.summaryDrafts.has(ARA_summary_getDraftKey());
+    document.querySelector('#ARA-summary-draft').hidden = !isDraft;
+    document.querySelector('#ARA_summary_discard').hidden = !isDraft;
+    for (const option of document.querySelectorAll('#ARA-summary-idxEndGlobal-select option')) {
+        option.textContent = option.value + (ARA_local.summaryDrafts.has(ARA_summary_getDraftKey(option.value)) ? ' (not saved)' : '');
+    }
+}
+
 async function ARA_summary_display() {
     let summary_request = ARA_summary_request();
     document.querySelector('#ara-panel').classList.toggle('ara-has-summary', Boolean(summary_request));
@@ -1954,7 +1982,8 @@ async function ARA_summary_display() {
 
     /** @type {HTMLInputElement} */
     const ARA_summary_text = document.querySelector('#ARA-summary_text');
-    ARA_summary_text.value = summary_request.summary.summary;
+    ARA_summary_text.value = ARA_local.summaryDrafts.get(ARA_summary_getDraftKey()) ?? summary_request.summary.summary;
+    ARA_summary_showDraft();
     document.querySelector('#ARA-summary-idxEndGlobal_last').textContent = `/${idxEndGlobal_last}`;
     let title = `Summary of ${idxEndGlobal} messages, ${summary_request.summary.tokenCount}/${summary_request.summary.summaryBuffer} tokens`;
     if (ARA_local.generatedSummary_preemptive) {
@@ -2175,6 +2204,7 @@ async function ARA_summaryEditText() {
     /** @type {HTMLInputElement} */
     const ARA_summary_text = document.querySelector('#ARA-summary_text');
     const summary_text = ARA_summary_text.value;
+    const draftKey = ARA_summary_getDraftKey();
     console.info(ARA_msg_suffix, 'updating summary manually', summary_text);
 
     ARA_local.regeneratingSummary = true;
@@ -2186,9 +2216,13 @@ async function ARA_summaryEditText() {
     const controllerTimeoutId = setTimeout(() => controller.abort(), 20 * 1000)
     try {
         let data = await ARA_summary_exclusive(() => ARA_summary_req_update(summary_text, true, false, controller.signal));
+        if (data?.game && !data.game.error) {
+            ARA_local.summaryDrafts.delete(draftKey);
+        }
         ARA_show(data);
     } catch (error) {
         console.error(error);
+        toastr.error(`${ARA_msg_suffix} The summary wasn't saved. ${error.message}`, '', { escapeHtml: true });
     } finally {
         ARA_local.regeneratingSummary = false;
         $('#ARA_summary_send').css('display', 'flex');
@@ -2226,21 +2260,7 @@ function cleanUrl(url) {
     return url;
 }
 
-function element_add_download_on_click(element, data, filename, type) {
-    var file = new Blob([data], {type: type});
-    let url = URL.createObjectURL(file);
-    element.href = url;
-    element.download = filename;
-    console.log(ARA_msg_suffix, "Added download to element:", element, "filename", filename, "type", type, "url", url, "file", file, "data", data);
-}
-
 const ARAonLoad = () => {
-    let redirect_url = 'http://localhost:8000';
-
-    /** @type {HTMLAnchorElement} */
-    const ARAauthURI = document.querySelector('#ARAauthURI');
-    ARAauthURI.href = 'https://discord.com/oauth2/authorize?client_id=1103136093001502780&redirect_uri=' + redirect_url + '&response_type=token&scope=identify';
-
     ARA_get();
 
     // # config, it's loaded with the settings of SillyTavern
@@ -2248,6 +2268,7 @@ const ARAonLoad = () => {
         getOldText: () => localStorage.getItem('ARA_local.config_text_old'),
     });
     ARA_initPanel({ getServerUrl: () => ARA_local.config.url });
+    initSheetView({ render: ARA_drawSheet });
 
     // # summary
     /** @type {HTMLInputElement} */
@@ -2256,6 +2277,11 @@ const ARAonLoad = () => {
     /** @type {HTMLElement} */
     let ARA_summary_send = document.querySelector('#ARA_summary_send');
     ARA_summary_send.onclick = ARA_summaryEditText;
+    document.querySelector('#ARA-summary_text').addEventListener('input', ARA_summary_onInput);
+    document.querySelector('#ARA_summary_discard').addEventListener('click', () => {
+        ARA_local.summaryDrafts.delete(ARA_summary_getDraftKey());
+        ARA_summary_display();
+    });
 
     // ## summary selects
     /** @type {HTMLInputElement} */
@@ -2285,6 +2311,10 @@ const ARAonLoad = () => {
         if (!ARA_summaryRegenerateCheck()) {
             return;
         }
+        if (ARA_local.summaryDrafts.has(ARA_summary_getDraftKey()) && !await Popup.show.confirm('Lose your changes?', 'This summary has changes that you didn\'t save. They are lost when it\'s written again.')) {
+            return;
+        }
+        ARA_local.summaryDrafts.delete(ARA_summary_getDraftKey());
         ARA_local.regeneratingSummary = true;
         let button_summary_regenerate_innerHTML = ARA_button_summary_regenerate_text.innerHTML;
         try {
@@ -2817,59 +2847,19 @@ async function ARA_get() {
     return ARA;
 }
 
-function get_document_css() {
-    return [...document.styleSheets]
-        .map(styleSheet => {
-            try {
-                return [...styleSheet.cssRules]
-                    .map(rule => rule.cssText)
-                    .join('');
-            } catch (e) {
-                console.log('Access to stylesheet %s is denied. Ignoring...', styleSheet.href);
-            }
-        })
-        .filter(Boolean)
-        .join('\n');
-}
-
-function sheetHtmlBuilds(ARA_sheet_el) {
-    const outerHTML = ARA_sheet_el.outerHTML;
-    const css = get_document_css();
-    return `<style>\n${css}\n</style>\n<style>\n
-    body {
-        overflow: auto;
-    }
-    \n</style>\n${outerHTML}`;
-}
-
 /** Cards can put anything in the sheet. Colors and layout stay, but not what runs code, changes the rest of the page or sends forms */
 function ARA_sanitizeSheet(html) {
     return DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form'] });
 }
 
-function ARA_showSheet(data) {
-    if (data.game?.sheet?.render?.text) {
-        let sheet_text = data.game.sheet.render.text;
-        const ARA_sheet_el = document.querySelector('#ARA-sheet');
-        try {
-            ARA_sheet_el.innerHTML = ARA_sanitizeSheet(formatTextToHtml(sheet_text).outerHTML);
-            HTMLElementCodeHighlight(ARA_sheet_el);
-
-            ARA_local.latest_chat_id_sheet = data.game.chat_id;
-
-            const ARA_sheet_download_el = document.querySelector('#ARA-sheet-download');
-            if (ARA_sheet_download_el != null) {
-                element_add_download_on_click(
-                    ARA_sheet_download_el,
-                    sheetHtmlBuilds(ARA_sheet_el),
-                    `Absolute RPG - Status Sheet ${data.game.chat_id || ""} ${Date.now()}.html`,
-                    'text/html',
-                )
-            }
-        } catch (err) {
-            console.error(err);
-            ARA_sheet_el.textContent = sheet_text;
-        }
+/** Shows the text of a sheet in an element */
+function ARA_drawSheet(element, text) {
+    try {
+        element.innerHTML = ARA_sanitizeSheet(formatTextToHtml(text).outerHTML);
+        HTMLElementCodeHighlight(element);
+    } catch (err) {
+        console.error(err);
+        element.textContent = text;
     }
 }
 
@@ -2877,7 +2867,7 @@ async function ARA_show(data, mock = false) {
     console.info(ARA_msg_suffix, 'ARA_show(): data', data);
     if (data?.game) {
         if (!mock) {
-            ARA_showSheet(data);
+            updateSheet(data.game);
         }
         ARA_summary_update(data);
     }

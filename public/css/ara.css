@@ -1,8 +1,22 @@
 /* Panel of Absolute RPG Adventure, see scripts/ara */
 
 #ara-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px 0 0;
+}
+
+#ara-panel.closedDrawer {
+    display: none;
+}
+
+/* Each tab has its own scroll, so the top stays visible */
+#ara-panel > [role="tabpanel"] {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    padding: 20px 8px 8px;
+    padding: 0 8px 8px;
 }
 
 #ara-panel [hidden] {
@@ -28,15 +42,188 @@
 
 .ara-header {
     flex-wrap: nowrap;
+    padding: 0 8px;
 }
 
-.ara-title {
+.ara-switch {
+    display: flex;
     flex: 1;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
+    cursor: pointer;
+}
+
+#ara-panel .ara-switch input {
+    flex-shrink: 0;
+    width: 36px;
+    height: 20px;
+    margin: 0;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 20px;
+    background: radial-gradient(circle at 10px 50%, var(--SmartThemeBodyColor) 6px, transparent 7px) var(--black50a);
+    cursor: pointer;
+}
+
+/* The one of SillyTavern is the mark of a box */
+#ara-panel .ara-switch input::before {
+    content: none;
+}
+
+#ara-panel .ara-switch input:checked {
+    background: radial-gradient(circle at calc(100% - 10px) 50%, #fff 6px, transparent 7px) #3c8d40;
 }
 
 .ara-login {
-    min-width: 0;
+    text-decoration: none;
+}
+
+#ARA-server span {
+    overflow: hidden;
+    max-width: 9em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ara-details {
+    margin: 6px 8px 0;
+    padding: 6px 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    background-color: var(--black30a);
+}
+
+.ara-details > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.ara-start {
+    padding: 1em;
+}
+
+.ara-start ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ara-start li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 2.4em;
+}
+
+.ara-start li > span {
+    flex: 1;
+}
+
+.ara-start .fa-circle {
+    opacity: 0.3;
+}
+
+.ara-done {
+    opacity: 0.7;
+}
+
+.ara-done .fa-circle-check {
+    color: #4caf50;
+}
+
+.ara-warning {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 6px 8px;
+    border: 1px solid #b8860b;
+    border-radius: 8px;
+}
+
+.ara-warning > span {
+    flex: 1;
+}
+
+.ara-hidden-text {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+}
+
+.ara-draft {
+    display: block;
+    color: var(--SmartThemeQuoteColor);
+}
+
+/* The sheet of a card can have any title, the first ones are the name, level and class */
+#ARA-sheet h1,
+#ARA-sheet h2 {
+    display: inline-block;
+    margin: 0 12px 4px 0;
+    font-size: 1.15em;
+}
+
+#ARA-sheet h1 {
+    font-size: 1.3em;
+}
+
+#ARA-sheet .new_notification {
+    padding: 0 6px;
+    border-radius: 1em;
+    background-color: #2e7d32;
+    color: #fff;
+    font-size: 0.8em;
+    font-weight: 600;
+}
+
+.ara-numbers {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    margin: 0;
+}
+
+.ara-numbers dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+.ara-changes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+}
+
+.ara-changes li {
+    padding: 1px 8px;
+    border: 1px solid;
+    border-radius: 1em;
+    font-size: 0.9em;
+}
+
+.ara-changes li > span {
+    color: var(--SmartThemeBodyColor);
+}
+
+.ara-plus {
+    color: #66bb6a;
+}
+
+.ara-minus {
+    color: #ef7a73;
+}
+
+.ara-new {
+    color: #64b5f6;
 }
 
 #ara-panel .ara-button {
@@ -78,7 +265,8 @@
 
 .ara-tabs {
     display: flex;
-    margin: 8px 0;
+    flex-shrink: 0;
+    margin: 6px 8px 8px;
     border-bottom: 1px solid var(--SmartThemeBorderColor);
 }
 
@@ -120,7 +308,6 @@
     opacity: 0.7;
 }
 
-#ARA-sheet:not(:empty) + .ara-empty,
 #ara-panel.ara-has-summary #ARA-summary + .ara-empty,
 #ara-panel:not(.ara-has-summary) #ARA-summary {
     display: none;
@@ -153,7 +340,7 @@
 .ara-toolbar-main {
     position: sticky;
     z-index: 1;
-    top: -20px;
+    top: 0;
     margin: 0;
     padding: 5px 0;
     background-color: var(--SmartThemeBlurTintColor);
@@ -297,4 +484,42 @@ textarea.ara-json {
     font-size: 0.85em;
     white-space: pre;
     resize: vertical;
+}
+
+/* A finger needs more space than a mouse */
+@media (pointer: coarse) {
+    #ara-panel .ara-button,
+    #ara-panel select,
+    #ara-panel input:not([type="checkbox"], [type="range"]) {
+        min-height: 40px;
+    }
+
+    #ara-panel .ara-button {
+        min-width: 40px;
+        justify-content: center;
+    }
+
+    .ara-tabs [role="tab"],
+    .ara-section > summary {
+        min-height: 44px;
+    }
+
+    #ara-panel .ara-switch input {
+        width: 52px;
+        height: 30px;
+        background-image: radial-gradient(circle at 15px 50%, var(--SmartThemeBodyColor) 10px, transparent 11px);
+    }
+
+    #ara-panel .ara-switch input:checked {
+        background-image: radial-gradient(circle at calc(100% - 15px) 50%, #fff 10px, transparent 11px);
+    }
+
+    .ara-setting-head {
+        min-height: 40px;
+    }
+
+    .ara-setting-head input[type="checkbox"] {
+        width: 24px;
+        height: 24px;
+    }
 }

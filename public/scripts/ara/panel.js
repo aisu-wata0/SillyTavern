@@ -1,66 +1,138 @@
-/** The RPG panel: its tabs, the login and if the game server is online. The settings are in `config-form.js` */
+/** The RPG panel: its tabs, the login, if the game server is online, and what is missing to play. The settings are in `config-form.js` */
 import { accountStorage } from '../util/AccountStorage.js';
+import { button, icon, make } from './dom.js';
 
 const SERVER_TIMEOUT_MS = 8000;
-const SERVER_STATES = {
-    unknown: 'Click to check the game server',
+const SERVER_TEXTS = {
+    unknown: 'The game server wasn\'t checked yet.',
     checking: 'Checking the game server…',
     online: 'The game server is online',
-    offline: 'The game server doesn\'t answer. It might be off, or the address in Settings is wrong',
+    offline: 'The game server doesn\'t answer. It might be off, or its address in Settings is wrong',
 };
 
 const find = (selector) => document.querySelector(selector);
 
+/** Everything that the top of the panel shows */
+const state = { isOn: false, isLoggedIn: false, name: null, expiresAt: null, isExpired: false, server: 'unknown', serverDetails: '', hasSheet: false };
+let getServerUrl = () => '';
 let lastCheck = 0;
+
+/** The login goes back to this page. Discord only accepts the addresses that are in the settings of its app */
+export function ARA_getLoginUrl({ protocol, hostname, port } = window.location) {
+    // It's the same computer, and only "localhost" is in the settings of the app
+    const host = ['127.0.0.1', '[::1]'].includes(hostname) ? 'localhost' : hostname;
+    const address = `${protocol}//${host}${port ? `:${port}` : ''}`;
+    return `https://discord.com/oauth2/authorize?client_id=1103136093001502780&redirect_uri=${encodeURIComponent(address)}&response_type=token&scope=identify`;
+}
+
+function getLoginText() {
+    if (!state.isLoggedIn) {
+        return state.isExpired ? 'The login expired.' : 'You aren\'t logged in. The game server needs to know that you\'re a member of its Discord server.';
+    }
+    const date = new Date(state.expiresAt ?? NaN);
+    return `Logged in${state.name ? ` as ${state.name}` : ''}${Number.isNaN(date.getTime()) ? '' : ` until ${date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}.`;
+}
+
+const loginLink = (text) => make('a', { className: 'menu_button ara-button', href: ARA_getLoginUrl(), textContent: text });
+const checkButton = () => button('fa-rotate', 'Check again', 'Ask the game server if it\'s online', () => ARA_checkServer(getServerUrl()));
+
+/** The steps that are missing, in the place of the sheet. With a sheet, only what stops it from changing */
+function showStart() {
+    const turnOn = () => {
+        const input = find('#absoluteRPGAdventure');
+        input.checked = true;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const steps = [
+        { isDone: state.isOn, text: 'Turn on the RPG', problem: 'The RPG is off, so this sheet doesn\'t change.', action: () => button('fa-power-off', 'Turn on', 'Your messages go through the game server when it\'s on', turnOn) },
+        { isDone: state.isLoggedIn, text: 'Log in with Discord', problem: state.isExpired ? 'The login expired.' : 'You aren\'t logged in.', action: () => loginLink('Log in') },
+        { isDone: state.server === 'online', text: 'Game server online', problem: state.server === 'offline' && 'The game server doesn\'t answer.', action: state.server === 'checking' ? () => null : checkButton },
+        { isDone: false, text: 'Send a message to a card with a game' },
+    ];
+    const root = find('#ARA-start');
+    if (state.hasSheet) {
+        const wrong = steps.find(({ isDone, problem }) => !isDone && problem);
+        root.replaceChildren(...(wrong ? [make('div', { className: 'ara-warning' }, icon('fa-triangle-exclamation'), make('span', { textContent: wrong.problem }), wrong.action())] : []));
+    } else {
+        root.replaceChildren(make('div', { className: 'ara-start' },
+            make('p', { textContent: 'The character sheet of this chat appears here.' }),
+            make('ol', {}, ...steps.map(({ isDone, text, action }) => make('li', { className: isDone ? 'ara-done' : '' },
+                icon(isDone ? 'fa-circle-check' : 'fa-circle'),
+                make('span', { textContent: text }, isDone ? make('span', { className: 'ara-hidden-text', textContent: ' (done)' }) : null),
+                !isDone && action ? action() : null)))));
+    }
+}
+
+function show() {
+    const login = find('#ARAauthURI');
+    login.hidden = state.isLoggedIn;
+    login.textContent = state.isExpired ? 'Log in again' : 'Log in with Discord';
+    login.href = ARA_getLoginUrl();
+    const server = find('#ARA-server');
+    server.dataset.state = state.server;
+    find('#ARA-server-text').textContent = { offline: 'Offline', checking: 'Checking…' }[state.server] ?? ((state.isLoggedIn && state.name) || (state.server === 'online' ? 'Online' : 'Server'));
+    find('#ARA-details').replaceChildren(
+        make('div', {}, make('span', { textContent: getLoginText() }), loginLink(state.isLoggedIn ? 'Log in again' : 'Log in')),
+        make('div', {}, make('span', { textContent: `${SERVER_TEXTS[state.server]}${state.serverDetails}` }), state.server === 'checking' ? null : checkButton()),
+        make('small', { className: 'ara-help', textContent: 'When the switch is on, your messages go through the game server before the AI gets them. It adds the sheet to them, and reads the results of each reply.' }));
+    showStart();
+}
+
+const update = (changes) => {
+    Object.assign(state, changes);
+    show();
+};
 
 /** Shows if the game server answers. It only asks for `/health`, which has nothing of the player */
 export async function ARA_checkServer(url) {
-    const element = find('#ARA-server');
-    if (!element) {
+    if (!find('#ARA-server')) {
         return;
     }
     const check = ++lastCheck;
-    const show = (state, details = '') => {
+    const showServer = (server, serverDetails = '') => {
         // Another check might have started, for another address
         if (check === lastCheck) {
-            element.dataset.state = state;
-            element.title = SERVER_STATES[state] + details;
-            find('#ARA-server-text').textContent = { online: 'Online', offline: 'Offline', checking: 'Checking…' }[state] ?? 'Server';
+            update({ server, serverDetails });
         }
     };
-    show('checking');
+    showServer('checking');
     const start = performance.now();
     try {
         // Without the header, ngrok answers with a warning page even when the server is off
         const response = await fetch(`${url}/health`, { headers: { 'ngrok-skip-browser-warning': 'true' }, signal: AbortSignal.timeout(SERVER_TIMEOUT_MS) });
-        show(response.ok ? 'online' : 'offline', response.ok ? ` (${Math.round(performance.now() - start)} ms)` : ` (${response.status})`);
+        showServer(response.ok ? 'online' : 'offline', response.ok ? ` (${Math.round(performance.now() - start)} ms).` : ` (${response.status}).`);
     } catch {
-        show('offline');
+        showServer('offline', '.');
     }
 }
 
 /** Shows who is logged in and until when, or the button to log in */
-export function ARA_showLogin({ isLoggedIn, name = null, expiresAt = null, isExpired = false }) {
-    const element = find('#absoluteRPGAdventureLoggedIn');
-    const date = new Date(expiresAt ?? NaN);
-    const isDate = !Number.isNaN(date.getTime());
-    element.classList.toggle('redWarningBG', !isLoggedIn);
-    element.textContent = isLoggedIn ? name || 'Logged in' : isExpired ? 'Login expired, log in again' : 'Log in with Discord';
-    element.title = isLoggedIn
-        ? `Logged in with Discord${isDate ? ` until ${date.toLocaleString()}` : ''}. Click to log in again`
-        : 'The game server needs to know that you\'re a member of its Discord server';
-}
+export const ARA_showLogin = ({ isLoggedIn, name = null, expiresAt = null, isExpired = false }) => update({ isLoggedIn, name, expiresAt, isExpired });
+
+/** If this chat has a sheet, or the steps to have one are shown */
+export const ARA_showHasSheet = (hasSheet) => update({ hasSheet });
+
+/** Position of each tab, they're hidden while another is open */
+const positions = {};
 
 function selectTab(name) {
     for (const tab of document.querySelectorAll('#ara-panel [role="tab"]')) {
         const isSelected = tab.dataset.tab === name;
+        const content = find(`#ARA-tab-${tab.dataset.tab}`);
+        if (!content.hidden) {
+            positions[tab.dataset.tab] = content.scrollTop;
+        }
         tab.setAttribute('aria-selected', String(isSelected));
         tab.tabIndex = isSelected ? 0 : -1;
-        find(`#ARA-tab-${tab.dataset.tab}`).hidden = !isSelected;
+        content.hidden = !isSelected;
+        if (isSelected) {
+            content.scrollTop = positions[name] ?? 0;
+        }
     }
 }
 
-export function ARA_initPanel({ getServerUrl }) {
+export function ARA_initPanel(options) {
+    getServerUrl = options.getServerUrl;
     const tabs = [...document.querySelectorAll('#ara-panel [role="tab"]')];
     const open = (tab) => {
         selectTab(tab.dataset.tab);
@@ -79,10 +151,19 @@ export function ARA_initPanel({ getServerUrl }) {
             }
         });
     });
-    find('#ARA-server').addEventListener('click', () => ARA_checkServer(getServerUrl()));
+    find('#ARA-server').addEventListener('click', ({ currentTarget }) => {
+        const details = find('#ARA-details');
+        details.hidden = !details.hidden;
+        currentTarget.setAttribute('aria-expanded', String(!details.hidden));
+        if (!details.hidden && state.server !== 'online') {
+            ARA_checkServer(getServerUrl());
+        }
+    });
 
-    find('#absoluteRPGAdventure').addEventListener('input', ({ target }) => {
-        if (target.checked) {
+    const isOn = () => find('#absoluteRPGAdventure').checked;
+    find('#absoluteRPGAdventure').addEventListener('input', () => {
+        update({ isOn: isOn() });
+        if (isOn()) {
             ARA_checkServer(getServerUrl());
         }
     });
@@ -98,7 +179,8 @@ export function ARA_initPanel({ getServerUrl }) {
             const saved = tabs.find(tab => tab.dataset.tab === accountStorage.getItem('ARATab'));
             selectTab((saved ?? tabs[0]).dataset.tab);
         }
-        if (find('#absoluteRPGAdventure').checked) {
+        update({ isOn: isOn() });
+        if (isOn()) {
             ARA_checkServer(getServerUrl());
         }
     };
