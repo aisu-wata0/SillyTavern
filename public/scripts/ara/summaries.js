@@ -71,7 +71,8 @@ function queueAdd(kind, signal, action) {
         } catch (error) {
             // What the browser fails with has another text than the reason
             const reason = controller.signal.aborted ? controller.signal.reason : error;
-            problem = errorGetText(reason);
+            // The reason of the stop button isn't a text for the player
+            problem = signal?.aborted ? 'it was stopped' : errorGetText(reason);
             throw reason;
         } finally {
             release();

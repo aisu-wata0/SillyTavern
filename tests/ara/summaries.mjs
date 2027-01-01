@@ -109,7 +109,7 @@ test('the stop button and Cancel end it at once, without another attempt', async
     const stopped = await start({ ai: [wait, 'text'] });
     setTimeout(() => controller.abort('Clicked stop button'), 5);
     await assert.rejects(stopped.summaryMakeForPrompt(requestCreate(4), controller.signal), error => error === 'Clicked stop button');
-    assert.equal(stopped.seen.asked.length, 1);
+    assert.deepEqual([stopped.seen.asked.length, stopped.seen.view.problem], [1, 'it was stopped']);
 
     const cancelled = await start({ ai: [wait, 'text'] });
     setTimeout(() => cancelled.controls.cancel(), 5);
