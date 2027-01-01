@@ -1,6 +1,7 @@
 /** Requests to the game server. Every one of them goes through `serverRequest` */
 import { oai_settings } from '../openai.js';
 import { controllerCreateFrom } from './abort.js';
+import { chatIdentityGet } from './chat-id.js';
 import { errorGetText } from './log.js';
 import { loginRequire } from './login.js';
 import { configGet, configGetForServer } from './player-config.js';
@@ -50,7 +51,7 @@ function statusGetText(status, isJson) {
  * @param {string} path As "/prompt"
  * @param {object} body
  * @param {object} options
- * @param {string} options.chat_id
+ * @param {string} options.chat_id The name of the chat
  * @param {AbortSignal?} [options.signal] When the player stops it, this fails with the reason of the signal
  * @param {number} [options.timeoutMs]
  * @returns {Promise<object>} Its answer. It can still have an error of the game, in `game.error`
@@ -58,6 +59,8 @@ function statusGetText(status, isJson) {
  */
 export async function serverRequest(path, body, { chat_id, signal = null, timeoutMs = configGet().request_timeout_ms }) {
     const login = loginRequire();
+    const identity = await chatIdentityGet(chat_id);
+    signal?.throwIfAborted();
     const limitMs = timeoutMs > 0 ? timeoutMs : TIMEOUT_DEFAULT_MS;
     const { controller, release } = controllerCreateFrom(signal);
     let isLate = false;
@@ -70,7 +73,7 @@ export async function serverRequest(path, body, { chat_id, signal = null, timeou
         const response = await fetch(configGet().url + path, {
             method: 'POST',
             headers: HEADERS,
-            body: JSON.stringify({ ...body, omit: OMIT, include: INCLUDE, ARA: { ...login, config: serverConfigGet(), chat_id } }),
+            body: JSON.stringify({ ...body, omit: OMIT, include: INCLUDE, ARA: { ...login, config: serverConfigGet(), chat_id, ...identity } }),
             signal: controller.signal,
         });
         const data = await response.json().catch((error) => {

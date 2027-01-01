@@ -7,6 +7,7 @@ import { historyInit } from './notice-history.js';
 import { noticeButtonsCreate, noticeShow, noticesInit } from './notices.js';
 import { loginInit } from './login.js';
 import { loginGetUrl, panelInit, panelOpenServer, panelOpenTab } from './panel.js';
+import { chatIdInit } from './chat-id.js';
 import { cardCheckOpen, configGet, configInit, configLoad, rpgIsOn } from './player-config.js';
 import { replyGetLast, replySave } from './reply-save.js';
 import { resultBlocksInit } from './result-blocks.js';
@@ -36,6 +37,7 @@ function init() {
     historyInit({ buttonsCreate: noticeButtonsCreate });
     resultBlocksInit({ isEnabled: () => rpgIsOn() && configGet().ui.resultsDecorate });
     configInit();
+    chatIdInit();
     panelInit({ getServerUrl: () => configGet().url });
     sheetViewInit({
         render: sheetDraw,

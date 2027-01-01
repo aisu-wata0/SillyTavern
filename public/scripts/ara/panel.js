@@ -1,7 +1,10 @@
 /** The RPG panel: its tabs, the login, if the game server is online, and what is missing to play. The settings are in `config-form.js` */
 import { accountStorage } from '../util/AccountStorage.js';
 import { button, icon, make } from './dom.js';
+import { loginStateGet } from './login-state.js';
 
+/** With this in the address, the page goes to Discord as soon as it loads */
+export const LOGIN_START = '#ara-login';
 const SERVER_TIMEOUT_MS = 8000;
 const SERVER_TEXTS = {
     unknown: 'The game server wasn\'t checked yet.',
@@ -19,10 +22,13 @@ let lastCheck = 0;
 
 /** The login goes back to this page. Discord only accepts the addresses that are in the settings of its app */
 export function loginGetUrl({ protocol, hostname, port } = window.location) {
-    // It's the same computer, and only "localhost" is in the settings of the app
-    const host = ['127.0.0.1', '[::1]'].includes(hostname) ? 'localhost' : hostname;
-    const address = `${protocol}//${host}${port ? `:${port}` : ''}`;
-    return `https://discord.com/oauth2/authorize?client_id=1103136093001502780&redirect_uri=${encodeURIComponent(address)}&response_type=token&scope=identify`;
+    const addressGet = (host) => `${protocol}//${host}${port ? `:${port}` : ''}`;
+    if (['127.0.0.1', '[::1]'].includes(hostname)) {
+        // It's the same computer, and only "localhost" is in the settings of the app. For the browser it's another page, so the login starts there
+        return `${addressGet('localhost')}/${LOGIN_START}`;
+    }
+    const address = addressGet(hostname);
+    return `https://discord.com/oauth2/authorize?client_id=1103136093001502780&redirect_uri=${encodeURIComponent(address)}&response_type=token&scope=identify&state=${loginStateGet()}`;
 }
 
 function loginGetText() {
@@ -33,7 +39,9 @@ function loginGetText() {
     return `Logged in${state.name ? ` as ${state.name}` : ''}${Number.isNaN(date.getTime()) ? '' : ` until ${date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}.`;
 }
 
-const loginLink = (text) => make('a', { className: 'menu_button ara-button', href: loginGetUrl(), textContent: text });
+/** A login in another tab used the one that it had */
+const loginLinkUpdate = ({ currentTarget }) => { currentTarget.href = loginGetUrl(); };
+const loginLink = (text) => make('a', { className: 'menu_button ara-button', href: loginGetUrl(), textContent: text, on: { click: loginLinkUpdate } });
 const checkButton = () => button('fa-rotate', 'Check again', 'Ask the game server if it\'s online', () => serverCheck(getServerUrl()));
 
 /** The steps that are missing, in the place of the sheet. With a sheet, only what stops it from changing */
@@ -68,6 +76,7 @@ function show() {
     login.hidden = state.isLoggedIn;
     login.textContent = state.isExpired ? 'Log in again' : 'Log in with Discord';
     login.href = loginGetUrl();
+    login.onclick = loginLinkUpdate;
     const server = find('#ARA-server');
     server.dataset.state = state.server;
     find('#ARA-server-text').textContent = { offline: 'Offline', checking: 'Checking…' }[state.server] ?? ((state.isLoggedIn && state.name) || (state.server === 'online' ? 'Online' : 'Server'));

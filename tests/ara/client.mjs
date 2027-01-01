@@ -91,11 +91,15 @@ test('long replies with blacklisted words are accepted from a length that can be
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'a bad one'), true);
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, 'abc'), true);
     assert.strictEqual(filtered({ auto_swipe_acceptable_length: 1000 }, ''), false);
+    assert.strictEqual(filtered({ auto_swipe_on_empty_response: true }, ' '), true);
 });
 
 /** Opens the page at an address, with what the browser has saved. Returns the login file and what it did */
-async function loginOpen({ hash = '', values = {}, user = { id: 7, global_name: 'Mary' } } = {}) {
+async function loginOpen({ hash = '', values = {}, state = 'mine', user = { id: 7, global_name: 'Mary' } } = {}) {
     const seen = { shown: [], toasts: [], address: null };
+    if (hash && state) {
+        values['ARA_local.loginState'] = state;
+    }
     globalThis.localStorage = localStorageCreate(values);
     globalThis.window = {
         location: { hash, pathname: '/', search: '?a=1' },
@@ -103,7 +107,7 @@ async function loginOpen({ hash = '', values = {}, user = { id: 7, global_name: 
     };
     globalThis.fetch = async () => user ? { ok: true, status: 200, json: async () => user } : { ok: false, status: 401, json: async () => ({ message: '401: Unauthorized' }) };
     const login = await pageLoad('login.js', {
-        'ara/panel.js': { panelShowLogin: (state) => seen.shown.push(state) },
+        'ara/panel.js': { LOGIN_START: '#ara-login', loginGetUrl: () => 'discord', panelShowLogin: (state) => seen.shown.push(state) },
         'ara/notices.js': { noticeShow: (type, text, { actions }) => seen.toasts.push(`${type}: ${text} (${actions})`) },
     });
     await login.loginInit();
@@ -113,19 +117,46 @@ const savedLogin = (expiresAt) => ({ 'ARA.accessToken': 'abc', 'ARA.tokenType': 
 const inHours = (hours) => new Date(Date.now() + hours * 3600000);
 
 test('the login of Discord is taken out of the address and saved', async () => {
-    const { loginGet, address, values, shown, toasts } = await loginOpen({ hash: '#access_token=abc&token_type=Bearer&expires_in=604800&scope=identify&other=1' });
+    const { loginGet, address, values, shown, toasts } = await loginOpen({ hash: '#access_token=abc&token_type=Bearer&expires_in=604800&scope=identify&state=mine&other=1' });
     assert.strictEqual(address, '/?a=1#other=1');
     const { id, accessToken, tokenType } = loginGet();
     assert.deepStrictEqual([id, accessToken, tokenType], [7, 'abc', 'Bearer']);
     assert.ok(new Date(values['ARA.expiresAt']) > inHours(160));
     assert.deepStrictEqual([shown.at(-1).isLoggedIn, shown.at(-1).name, toasts], [true, 'Mary', []]);
     // Without the name it works too, and nothing wrong is saved
-    const unknown = await loginOpen({ hash: '#access_token=abc&token_type=Bearer&expires_in=604800', user: null });
+    const unknown = await loginOpen({ hash: '#access_token=abc&token_type=Bearer&expires_in=604800&state=mine', user: null });
     assert.strictEqual(unknown.loginGet().accessToken, 'abc');
     assert.ok(!('ARA.id' in unknown.values));
-    const refused = await loginOpen({ hash: '#error=access_denied&error_description=The+resource+owner+denied+the+request' });
+    const refused = await loginOpen({ hash: '#error=access_denied&error_description=The+resource+owner+denied+the+request&state=mine' });
     assert.strictEqual(refused.loginGet(), null);
     assert.match(refused.toasts.join(), /denied/);
+});
+
+test('a login that did not start in this browser is not used', async () => {
+    const link = '#access_token=abc&token_type=Bearer&expires_in=604800';
+    for (const options of [{ hash: link }, { hash: `${link}&state=other` }, { hash: `${link}&state=mine`, state: null }, { hash: `${link}&state=`, state: null }]) {
+        const { loginGet, address, toasts } = await loginOpen(options);
+        assert.deepStrictEqual([loginGet(), address], [null, '/?a=1']);
+        assert.match(toasts.join(), /didn't start in this browser.*\(login\)/);
+    }
+    // The one before stays, and the good one still works after that
+    const values = savedLogin(inHours(1));
+    const kept = await loginOpen({ hash: `${link.replace('abc', 'evil')}&state=other`, values });
+    assert.deepStrictEqual([kept.loginGet().accessToken, values['ARA_local.loginState']], ['abc', 'mine']);
+    // It's used once
+    assert.ok(!('ARA_local.loginState' in (await loginOpen({ hash: `${link}&state=mine` })).values));
+});
+
+test('the address of a login has the state, and 127.0.0.1 starts it in localhost', async () => {
+    const values = {};
+    globalThis.localStorage = localStorageCreate(values);
+    const { loginGetUrl, LOGIN_START } = await pageLoad('panel.js');
+    globalThis.window = { location: { protocol: 'http:', hostname: 'localhost', port: '8000' } };
+    const url = new URL(loginGetUrl());
+    assert.match(url.searchParams.get('state'), /^[0-9a-f]{32}$/);
+    assert.deepStrictEqual([url.searchParams.get('state'), url.searchParams.get('redirect_uri')], [values['ARA_local.loginState'], 'http://localhost:8000']);
+    globalThis.window.location.hostname = '127.0.0.1';
+    assert.strictEqual(loginGetUrl(), `http://localhost:8000/${LOGIN_START}`);
 });
 
 test('an old login is deleted, also if the page was open when it expired', async () => {
@@ -155,6 +186,7 @@ async function ask(answer, options = {}) {
     const { serverRequest } = await pageLoad('server.js', {
         'openai.js': { oai_settings: { openai_max_context: 1000, proxy_password: 'planted' } },
         'ara/login.js': { loginRequire: () => ({ id: '1' }) },
+        'ara/chat-id.js': { chatIdentityGet: async (name) => ({ chat_uid: `${name} 1`, chat_from: undefined }) },
         'ara/player-config.js': { configGet: () => ({ url: 'http://game', request_timeout_ms: 20 }), configGetForServer: () => ({ debug: true }) },
     });
     return { asked, answer: await serverRequest('/path', { a: 1 }, { chat_id: 'chat', ...options }) };
@@ -167,7 +199,7 @@ test('every request to the game server has the login, the settings that it needs
     assert.deepStrictEqual(answer, { b: 2 });
     assert.deepStrictEqual(asked, [{
         url: 'http://game/path',
-        body: { a: 1, omit: ['summaryBodies'], include: ['debugInfo'], ARA: { id: '1', chat_id: 'chat', config: { debug: true, oai_settings: { openai_max_context: 1000 } } } },
+        body: { a: 1, omit: ['summaryBodies'], include: ['debugInfo'], ARA: { id: '1', chat_id: 'chat', chat_uid: 'chat 1', config: { debug: true, oai_settings: { openai_max_context: 1000 } } } },
     }]);
 });
 

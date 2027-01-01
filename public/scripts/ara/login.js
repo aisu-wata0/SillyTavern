@@ -1,7 +1,8 @@
 /** The login with Discord, that the game server asks for. Discord returns it in the address of the page, and it's kept in the browser */
 import { logDebug, logError } from './log.js';
+import { loginStateUse } from './login-state.js';
 import { noticeShow } from './notices.js';
-import { panelShowLogin } from './panel.js';
+import { LOGIN_START, loginGetUrl, panelShowLogin } from './panel.js';
 
 const FIELDS = ['id', 'accessToken', 'tokenType', 'expiresIn', 'expiresAt'];
 const NAME_KEY = 'ARA_local.userName';
@@ -44,6 +45,7 @@ function loginTakeFromAddress() {
     if (!accessToken && !problem) {
         return null;
     }
+    const isMine = loginStateUse(fragment.get('state'));
     const expiresIn = fragment.get('expires_in');
     const taken = {
         id: null,
@@ -55,6 +57,10 @@ function loginTakeFromAddress() {
     ['access_token', 'token_type', 'expires_in', 'scope', 'state', 'error', 'error_description'].forEach(name => fragment.delete(name));
     const rest = fragment.toString();
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + (rest && `#${rest}`));
+    if (!isMine) {
+        noticeShow('warning', 'You weren\'t logged in, because that login didn\'t start in this browser. Log in again', { actions: ['login'] });
+        return null;
+    }
     if (problem) {
         noticeShow('warning', `Discord didn't log you in: ${problem}`, { actions: ['login'] });
         return null;
@@ -109,6 +115,11 @@ export function loginRequire() {
 
 /** When the page is loaded: reads the login of the address or of the browser, and shows it */
 export async function loginInit() {
+    if (window.location.hash === LOGIN_START) {
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        window.location.href = loginGetUrl();
+        return;
+    }
     const taken = loginTakeFromAddress();
     if (taken) {
         login = taken;
