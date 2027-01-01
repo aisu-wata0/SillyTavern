@@ -1,5 +1,5 @@
 /**
- * Values that the default config had before, as hashes (`hashSetting`). Older versions saved the whole config,
+ * Values that the default config had before, as hashes (`settingGetHash`). Older versions saved the whole config,
  * so these are in the settings of players who never chose them. It doesn't need new ones, now only the changes are saved.
  */
 export default {

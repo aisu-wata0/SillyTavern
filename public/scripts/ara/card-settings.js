@@ -7,13 +7,13 @@
 
 /**
  * @param {object} options
- * @param {object} options.store See `createConfigStore`
+ * @param {object} options.store See `configStoreCreate`
  * @param {(key: string, isNew: boolean) => Promise<{ name: string, value: any }?>} options.read What the file of the card has. `isNew` if it was just imported
  * @param {(key: string, text: string) => Promise<void>} options.write Saves it in the file, '' removes it. Fails if it can't
  * @param {(question: { name: string, overrides: object, hasOwn: boolean }) => Promise<boolean>} options.ask
  * @param {(error: Error) => void} options.onError
  */
-export function createCardSettings({ store, read, write, ask, onError }) {
+export function cardSettingsCreate({ store, read, write, ask, onError }) {
     /** One thing at a time for each card */
     const queues = new Map();
     const isCard = (key) => Boolean(key) && !key.startsWith('group:');
@@ -26,15 +26,15 @@ export function createCardSettings({ store, read, write, ask, onError }) {
     }
 
     async function save(key) {
-        const text = store.getCardText(key);
+        const text = store.cardGetSavedText(key);
         const card = await read(key, false);
         if (!card) {
             return;
         }
-        if (store.toCardText(card.value) !== text) {
+        if (store.cardGetText(card.value) !== text) {
             await write(key, text);
         }
-        store.setCardMark(key, text, false);
+        store.cardSetMark(key, text, false);
     }
 
     return {
@@ -46,25 +46,25 @@ export function createCardSettings({ store, read, write, ask, onError }) {
             if (!card) {
                 return;
             }
-            const inFile = store.toCardText(card.value);
-            const own = store.getCardText(key);
+            const inFile = store.cardGetText(card.value);
+            const own = store.cardGetSavedText(key);
             if (inFile === own) {
                 if (inFile) {
-                    store.setCardMark(key, inFile, false);
+                    store.cardSetMark(key, inFile, false);
                 }
                 return;
             }
-            if (inFile === '' || store.isCardMark(key, inFile)) {
-                if (!store.isCardRefused(key, inFile)) {
+            if (inFile === '' || store.cardIsMarked(key, inFile)) {
+                if (!store.cardIsRefused(key, inFile)) {
                     await save(key);
                 }
                 return;
             }
-            const isAccepted = await ask({ name: card.name, overrides: store.readCard(card.value), hasOwn: own !== '' });
+            const isAccepted = await ask({ name: card.name, overrides: store.cardSettingsRead(card.value), hasOwn: own !== '' });
             if (isAccepted) {
-                store.importCard(key, card.value, card.name);
+                store.cardImport(key, card.value, card.name);
             }
-            store.setCardMark(key, inFile, !isAccepted);
+            store.cardSetMark(key, inFile, !isAccepted);
         }),
     };
 }

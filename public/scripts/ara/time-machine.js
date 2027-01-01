@@ -1,12 +1,12 @@
 /** The time machine: the sheet after any reply of the chat, and a graph of one of its stats */
 import { icon, button, make } from './dom.js';
-import { formatChange, getMainNumbers, getNumbers, getSkillLevels } from './sheet-data.js';
+import { changeFormat, numbersGetMain, numbersGet, skillLevelsGet } from './sheet-data.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const HEIGHT = 120;
 const PADDING = { top: 12, right: 8, bottom: 8, left: 44 };
 
-function makeSvg(tag, attributes, text = '') {
+function svgCreate(tag, attributes, text = '') {
     const element = document.createElementNS(SVG, tag);
     Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, String(value)));
     element.textContent = text;
@@ -14,16 +14,16 @@ function makeSvg(tag, attributes, text = '') {
 }
 
 /** Everything of a past sheet that can be in the graph */
-const getAll = (sheet) => [...getNumbers(sheet), ...getSkillLevels(sheet)];
+const getAll = (sheet) => [...numbersGet(sheet), ...skillLevelsGet(sheet)];
 const show = (number) => String(Number(number.toPrecision(6)));
 
 /**
  * @param {object} options
- * @param {() => object?} options.getGame The sheet that the chat has now, see `getShownGame`
+ * @param {() => object?} options.getGame The sheet that the chat has now, see `gameGetShown`
  * @param {(body: object) => Promise<object>} options.request Asks the game server
  * @param {(sheet: object?) => void} options.onShow Shows a past sheet, or the current one again with null
  */
-export function createTimeMachine({ getGame, request, onShow }) {
+export function timeMachineCreate({ getGame, request, onShow }) {
     const element = make('div', { className: 'ara-tool' });
     /** @type {Array<object>} What the server has, and the current one */
     let history = [];
@@ -93,7 +93,7 @@ export function createTimeMachine({ getGame, request, onShow }) {
         const points = history.map((_, i) => ({ i, value: getPoint(i) })).filter(({ value }) => value !== undefined);
         const changes = points.filter(({ value }, k) => k === 0 || value !== points[k - 1].value);
         table.replaceChildren(...changes.map(({ i, value }, k) => make('tr', {},
-            make('td', { textContent: i + 1 }), make('td', { textContent: show(value) }), make('td', { textContent: k ? formatChange(value - changes[k - 1].value) : '' }))));
+            make('td', { textContent: i + 1 }), make('td', { textContent: show(value) }), make('td', { textContent: k ? changeFormat(value - changes[k - 1].value) : '' }))));
         const width = Math.max(200, chart.clientWidth || 280);
         const low = Math.min(...points.map(({ value }) => value));
         const high = Math.max(...points.map(({ value }) => value));
@@ -101,21 +101,21 @@ export function createTimeMachine({ getGame, request, onShow }) {
         const x = (i) => PADDING.left + (width - PADDING.left - PADDING.right) * (history.length > 1 ? i / (history.length - 1) : 0.5);
         const y = (value) => PADDING.top + (HEIGHT - PADDING.top - PADDING.bottom) * (high === low ? 0.5 : 1 - (value - low) / range);
         const label = select.selectedOptions[0]?.textContent ?? '';
-        const svg = makeSvg('svg', { viewBox: `0 0 ${width} ${HEIGHT}`, height: HEIGHT, role: 'img', 'aria-label': `${label}: from ${show(low)} to ${show(high)}, in ${history.length} replies` });
+        const svg = svgCreate('svg', { viewBox: `0 0 ${width} ${HEIGHT}`, height: HEIGHT, role: 'img', 'aria-label': `${label}: from ${show(low)} to ${show(high)}, in ${history.length} replies` });
         for (const value of high === low ? [high] : [high, low]) {
-            svg.append(makeSvg('line', { class: 'ara-chart-grid', x1: PADDING.left, x2: width - PADDING.right, y1: y(value), y2: y(value) }),
-                makeSvg('text', { x: PADDING.left - 6, y: y(value) + 4, 'text-anchor': 'end' }, show(value)));
+            svg.append(svgCreate('line', { class: 'ara-chart-grid', x1: PADDING.left, x2: width - PADDING.right, y1: y(value), y2: y(value) }),
+                svgCreate('text', { x: PADDING.left - 6, y: y(value) + 4, 'text-anchor': 'end' }, show(value)));
         }
         // A reply where the stat didn't exist leaves a gap
-        svg.append(makeSvg('path', { class: 'ara-chart-line', d: points.map(({ i, value }, k) => `${k && points[k - 1].i === i - 1 ? 'L' : 'M'}${x(i).toFixed(1)} ${y(value).toFixed(1)}`).join('') }));
-        const marker = makeSvg('g', { class: 'ara-chart-marker' });
+        svg.append(svgCreate('path', { class: 'ara-chart-line', d: points.map(({ i, value }, k) => `${k && points[k - 1].i === i - 1 ? 'L' : 'M'}${x(i).toFixed(1)} ${y(value).toFixed(1)}`).join('') }));
+        const marker = svgCreate('g', { class: 'ara-chart-marker' });
         svg.append(marker);
         const tooltip = make('div', { className: 'ara-chart-tooltip' });
         const mark = (i) => {
             const value = getPoint(i);
-            marker.replaceChildren(makeSvg('line', { x1: x(i), x2: x(i), y1: PADDING.top, y2: HEIGHT - PADDING.bottom }), ...(value === undefined ? [] : [makeSvg('circle', { cx: x(i), cy: y(value), r: 4 })]));
+            marker.replaceChildren(svgCreate('line', { x1: x(i), x2: x(i), y1: PADDING.top, y2: HEIGHT - PADDING.bottom }), ...(value === undefined ? [] : [svgCreate('circle', { cx: x(i), cy: y(value), r: 4 })]));
             const previous = i > 0 ? getPoint(i - 1) : undefined;
-            const change = value !== undefined && previous !== undefined && value !== previous ? ` (${formatChange(value - previous)})` : '';
+            const change = value !== undefined && previous !== undefined && value !== previous ? ` (${changeFormat(value - previous)})` : '';
             tooltip.textContent = `Reply ${i + 1}: ${value === undefined ? 'none' : show(value)}${change}`;
         };
         const getIndex = (event) => {
@@ -161,7 +161,7 @@ export function createTimeMachine({ getGame, request, onShow }) {
         const stats = new Map(history.flatMap(getAll).map(({ id, label }) => [id, label]));
         if (!stats.has(statId)) {
             const changed = [...stats.keys()].filter(id => new Set(history.map(sheet => getAll(sheet).find(stat => stat.id === id)?.value)).size > 1);
-            statId = getMainNumbers(now).map(({ id }) => id).find(id => changed.includes(id)) ?? changed[0] ?? [...stats.keys()][0];
+            statId = numbersGetMain(now).map(({ id }) => id).find(id => changed.includes(id)) ?? changed[0] ?? [...stats.keys()][0];
         }
         select.replaceChildren(...[...stats].map(([value, textContent]) => make('option', { value, textContent })));
         select.value = statId;

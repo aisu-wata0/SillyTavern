@@ -4,12 +4,12 @@ import { captureInit } from './capture.js';
 import { choicesInit } from './choices.js';
 import { logError, toastShow } from './log.js';
 import { loginInit } from './login.js';
-import { ARA_initPanel } from './panel.js';
+import { panelInit } from './panel.js';
 import { cardCheckOpen, configGet, configInit, configLoad, rpgIsOn } from './player-config.js';
 import { replyGetLast, replySave } from './reply-save.js';
-import { initResultBlocks } from './result-blocks.js';
+import { resultBlocksInit } from './result-blocks.js';
 import { serverRequest } from './server.js';
-import { initSheetView, updateSettings } from './sheet-view.js';
+import { sheetViewInit, sheetSettingsUpdate } from './sheet-view.js';
 import { sheetDraw } from './sheet-html.js';
 import { summariesInit } from './summaries.js';
 import { votingInit } from './voting.js';
@@ -24,10 +24,10 @@ const chatRequest = (path) => (body) => serverRequest(path, body, { chat_id: get
 function init() {
     // The line breaks of a message are `<br>`, which the highlighter would lose
     hljs.addPlugin({ 'before:highlightElement': ({ el }) => { el.textContent = el.innerText; } });
-    initResultBlocks({ isEnabled: () => rpgIsOn() && configGet().ui.resultsDecorate });
+    resultBlocksInit({ isEnabled: () => rpgIsOn() && configGet().ui.resultsDecorate });
     configInit();
-    ARA_initPanel({ getServerUrl: () => configGet().url });
-    initSheetView({
+    panelInit({ getServerUrl: () => configGet().url });
+    sheetViewInit({
         render: sheetDraw,
         getSettings: () => ({ ...configGet().ui, isOn: rpgIsOn() }),
         requestHistory: chatRequest('/sheetHistory'),
@@ -41,7 +41,7 @@ function init() {
     votingInit();
     // After SillyTavern saved it
     document.querySelector('#absoluteRPGAdventure').addEventListener('input', () => setTimeout(() => {
-        updateSettings();
+        sheetSettingsUpdate();
         cardCheckOpen();
     }));
     loginInit();

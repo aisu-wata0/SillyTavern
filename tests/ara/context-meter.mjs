@@ -1,10 +1,10 @@
 /** Tests of the text of the context meter: `node --test tests/ara/context-meter.mjs` */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { describeContext } from '../../public/scripts/ara/context-meter.js';
+import { contextDescribe } from '../../public/scripts/ara/context-meter.js';
 
 const context = { tokens: 500, limit: 1000, messages: 20, messagesSummarized: 0, messagesLeftOut: 0, hasSummaries: true, turns: 7 };
-const read = (changes) => describeContext({ ...context, ...changes });
+const read = (changes) => contextDescribe({ ...context, ...changes });
 
 test('what it says', () => {
     assert.deepEqual([read().percent, read().short, read().isLow], [50, '7 turns', false]);
@@ -18,6 +18,6 @@ test('what it says', () => {
 
 test('without numbers there is no meter', () => {
     for (const nothing of [undefined, null, {}, { limit: 0 }]) {
-        assert.equal(describeContext(nothing), null);
+        assert.equal(contextDescribe(nothing), null);
     }
 });

@@ -30,20 +30,20 @@ export function isSame(a, b) {
 const isSameKind = (value, fallback) => Array.isArray(value) === Array.isArray(fallback) && isMap(value) === isMap(fallback);
 
 /** The complete config. A list of the player replaces the whole default one, so what was removed from it stays removed */
-export function mergeConfig(overrides, defaults) {
+export function configMerge(overrides, defaults) {
     const config = copy(defaults);
     for (const [key, value] of Object.entries(overrides ?? {})) {
         // A chat can come from someone else
         if (key === '__proto__' || value === null || value === undefined || (has(defaults, key) && !isSameKind(value, defaults[key]))) {
             continue;
         }
-        config[key] = isMap(value) && has(defaults, key) ? mergeConfig(value, defaults[key]) : copy(value);
+        config[key] = isMap(value) && has(defaults, key) ? configMerge(value, defaults[key]) : copy(value);
     }
     return config;
 }
 
 /** Only what is different from the defaults. With `keepSame`, only what can't be used is left out */
-export function getOverrides(config, defaults, keepSame = false) {
+export function overridesGet(config, defaults, keepSame = false) {
     const overrides = {};
     for (const [key, value] of Object.entries(config ?? {})) {
         if (key === '__proto__' || value === null || value === undefined) {
@@ -52,7 +52,7 @@ export function getOverrides(config, defaults, keepSame = false) {
         if (!has(defaults, key)) {
             overrides[key] = copy(value);
         } else if (isMap(value) && isMap(defaults[key])) {
-            const inside = getOverrides(value, defaults[key], keepSame);
+            const inside = overridesGet(value, defaults[key], keepSame);
             if (Object.keys(inside).length) {
                 overrides[key] = inside;
             }
@@ -64,7 +64,7 @@ export function getOverrides(config, defaults, keepSame = false) {
 }
 
 /** What can't be used in a config that someone wrote, as texts. A switch can also be a number, like in older versions */
-export function findProblems(config, defaults, path = []) {
+export function problemsFind(config, defaults, path = []) {
     return Object.entries(config).flatMap(([key, value]) => {
         const fallback = has(defaults, key) ? defaults[key] : undefined;
         if (fallback === undefined || value === null) {
@@ -80,18 +80,18 @@ export function findProblems(config, defaults, path = []) {
         if (kind === 'list' && fallback.every(item => typeof item === 'string') && !value.every(item => typeof item === 'string')) {
             return [`${name} can only have texts`];
         }
-        return kind === 'object' ? findProblems(value, fallback, [...path, key]) : [];
+        return kind === 'object' ? problemsFind(value, fallback, [...path, key]) : [];
     });
 }
 
 /** Each setting as `[path, value]`, where the path is a list of names. An object without anything inside counts as one */
-export function listSettings(config, path = []) {
+export function settingsGetAll(config, path = []) {
     return Object.entries(config).flatMap(([key, value]) => isMap(value) && Object.keys(value).length
-        ? listSettings(value, [...path, key])
+        ? settingsGetAll(value, [...path, key])
         : [[[...path, key], value]]);
 }
 
-export function getSetting(config, path) {
+export function settingGet(config, path) {
     return path.reduce((inside, key) => isMap(inside) && has(inside, key) ? inside[key] : undefined, config);
 }
 
@@ -133,7 +133,7 @@ const ESCAPES = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' 
  * Reads JSON, and also what the config always allowed: comments, names without quotes, other quotes and commas at the end.
  * It never runs the text as code, because it can come from someone else.
  */
-export function parseConfigText(text) {
+export function configTextParse(text) {
     let at = 0;
     const fail = (message) => {
         const before = text.slice(0, at).split('\n');
@@ -231,7 +231,7 @@ export function parseConfigText(text) {
 }
 
 /** Short text that identifies a value, for the list of old defaults. The old editor changed some spaces by itself, so they don't count */
-export function hashSetting(value) {
+export function settingGetHash(value) {
     const text = JSON.stringify(value, (_key, inside) => typeof inside === 'string' ? inside.replace(/\s+/g, ' ').trim() : inside);
     let hash = 5381;
     for (const char of text) {
@@ -242,11 +242,11 @@ export function hashSetting(value) {
 
 /** Without the values that are a default, or were one in an older version. They were saved with the whole config, the player didn't choose them */
 export function withoutOldDefaults(overrides, defaults, oldDefaults) {
-    return listSettings(overrides)
+    return settingsGetAll(overrides)
         .filter(([path, value]) => {
-            const fallback = getSetting(defaults, path);
-            const hashes = [...(oldDefaults[path.join('.')] ?? []), ...(fallback === undefined ? [] : [hashSetting(fallback)])];
-            return hashes.includes(hashSetting(value));
+            const fallback = settingGet(defaults, path);
+            const hashes = [...(oldDefaults[path.join('.')] ?? []), ...(fallback === undefined ? [] : [settingGetHash(fallback)])];
+            return hashes.includes(settingGetHash(value));
         })
         .reduce((result, [path]) => withSetting(result, path, undefined), overrides);
 }
@@ -265,7 +265,7 @@ const NOT_IN_CARD = [...ONLY_FOR_ALL, 'userName'];
 export const SCOPES = ['all', 'card', 'chat'];
 
 const withoutKeys = (overrides, keys) => keys.reduce((result, key) => withSetting(result, key.split('.'), undefined), overrides);
-const getNewId = (used) => {
+const idGetNew = (used) => {
     let id;
     do {
         id = Math.random().toString(36).slice(2, 8);
@@ -281,7 +281,7 @@ const getNewId = (used) => {
  * @param {(store: object, change: object?) => void} options.onChange Called after each change, to save and show it.
  *   `change.isChat` says if it's the chat that has to be saved, and not the settings. Without a change, only what is shown changed
  */
-export function createConfigStore({ defaults, onChange = () => { } }) {
+export function configStoreCreate({ defaults, onChange = () => { } }) {
     let past = [];
     let future = [];
     /** `base` is the Default profile. `active` is the profile of all the chats, '' is only the Default one */
@@ -293,8 +293,8 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
     let context = { card: null, hasChat: false };
     let scope = 'all';
 
-    const clean = (overrides) => isMap(overrides) ? getOverrides(namesUpdate(overrides), defaults, true) : {};
-    const cleanLayer = (layer) => isMap(layer) ? {
+    const clean = (overrides) => isMap(overrides) ? overridesGet(namesUpdate(overrides), defaults, true) : {};
+    const layerClean = (layer) => isMap(layer) ? {
         ...(typeof layer.profile === 'string' ? { profile: layer.profile } : {}),
         overrides: withoutKeys(clean(layer.overrides), ONLY_FOR_ALL),
     } : { overrides: {} };
@@ -318,7 +318,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
             ...(ofScope === 'chat' ? [{ name: 'this chat', overrides: chat.overrides ?? {} }] : []),
         ];
     }
-    const merge = (layers) => layers.reduce((config, { overrides }) => mergeConfig(overrides, config), copy(defaults));
+    const merge = (layers) => layers.reduce((config, { overrides }) => configMerge(overrides, config), copy(defaults));
 
     const store = {
         defaults,
@@ -341,7 +341,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
             return isProfile(chosen) ? chosen : scope === 'all' ? '' : undefined;
         },
         /** What is different from the defaults in what is used */
-        get usedOverrides() { return getOverrides(store.config, defaults); },
+        get usedOverrides() { return overridesGet(store.config, defaults); },
         /** To save it in the settings */
         get saved() {
             const { base, ...layers } = data;
@@ -355,13 +355,13 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         const layers = getLayers(scope);
         store.overrides = layers.at(-1).overrides;
         store.inherited = merge(layers.slice(0, -1));
-        store.shown = mergeConfig(store.overrides, store.inherited);
+        store.shown = configMerge(store.overrides, store.inherited);
         store.config = merge(getLayers('chat'));
         onChange(store, change);
     }
 
     /** The cards whose own settings aren't the same in both */
-    const getChangedCards = (before, after) => [...new Set([...Object.keys(before.cards), ...Object.keys(after.cards)])]
+    const cardsGetChanged = (before, after) => [...new Set([...Object.keys(before.cards), ...Object.keys(after.cards)])]
         .filter(key => !isSame(before.cards[key]?.overrides ?? {}, after.cards[key]?.overrides ?? {}));
 
     /** Uses other data, or another chat, as one change that can be undone */
@@ -372,7 +372,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         const isChat = nextChat !== chat;
         past = [...past, { label, path, scope, card: context.card?.key, isChat, before: { data, chat }, after: { data: nextData, chat: nextChat } }].slice(-HISTORY_MAX);
         future = [];
-        const cards = getChangedCards(data, nextData);
+        const cards = cardsGetChanged(data, nextData);
         data = nextData;
         chat = nextChat;
         refresh({ type: 'change', label, path, isChat, cards });
@@ -407,18 +407,18 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         past = [];
         future = [];
         data = {
-            base: getOverrides(namesUpdate(base), defaults),
+            base: overridesGet(namesUpdate(base), defaults),
             profiles: readAll(layers?.profiles, ({ name, overrides }, id) => ({ name: String(name ?? id), overrides: clean(overrides) })),
             active: typeof layers?.active === 'string' ? layers.active : '',
-            cards: readAll(layers?.cards, cleanLayer),
+            cards: readAll(layers?.cards, layerClean),
         };
         marks = readAll(layers?.marks, ({ hash, refused }) => ({ hash: String(hash), ...(refused && { refused: true }) }));
         refresh(null);
     };
     /** Another chat was opened. `card` is `{ key, name }`, and `chat` what the chat has saved */
-    store.setContext = ({ card = null, chat: saved = null, hasChat = false }) => {
+    store.contextSet = ({ card = null, chat: saved = null, hasChat = false }) => {
         context = { card, hasChat };
-        chat = cleanLayer(saved);
+        chat = layerClean(saved);
         past = past.filter(({ isChat }) => !isChat);
         future = future.filter(({ isChat }) => !isChat);
         if ((scope === 'chat' && !hasChat) || (scope === 'card' && !card)) {
@@ -427,20 +427,20 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         refresh(null);
     };
     store.canUse = (name) => name === 'all' || (name === 'card' ? Boolean(context.card) : context.hasChat);
-    store.setScope = (name) => {
+    store.scopeSet = (name) => {
         if (SCOPES.includes(name) && store.canUse(name)) {
             scope = name;
             refresh(null);
         }
     };
-    store.countOverrides = (name) => listSettings(getLayers(name).at(-1).overrides).length;
+    store.overridesCount = (name) => settingsGetAll(getLayers(name).at(-1).overrides).length;
     /** If this scope can have this setting */
     store.canSet = (path) => scope === 'all' || !ONLY_FOR_ALL.includes(path.join('.'));
 
     /** Replaces all the overrides of the scope. Returns false if it was already like that */
     store.replace = (overrides, label) => {
         const { [LAYERS_KEY]: _, ...rest } = overrides;
-        const after = getOverrides(rest, store.inherited);
+        const after = overridesGet(rest, store.inherited);
         return commit(withLayer({ overrides: scope === 'all' ? after : withoutKeys(after, ONLY_FOR_ALL) }), label);
     };
     /** With the value that it would have anyway, it isn't an override */
@@ -448,14 +448,14 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         if (!store.canSet(path)) {
             return false;
         }
-        const isInherited = value === undefined || isSame(value, getSetting(store.inherited, path));
+        const isInherited = value === undefined || isSame(value, settingGet(store.inherited, path));
         return commit(withLayer({ overrides: clean(withSetting(store.overrides, path, isInherited ? undefined : copy(value))) }), label, path);
     };
     store.reset = (path, label) => store.set(path, undefined, label);
 
     function goTo(change, type) {
         const { data: nextData, chat: nextChat } = type === 'undo' ? change.before : change.after;
-        const cards = getChangedCards(data, nextData);
+        const cards = cardsGetChanged(data, nextData);
         data = nextData;
         if (change.isChat) {
             chat = nextChat;
@@ -485,16 +485,16 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         past = [...past, change];
         return goTo(change, 'redo');
     };
-    store.isOverridden = (path) => getSetting(store.overrides, path) !== undefined;
+    store.isOverridden = (path) => settingGet(store.overrides, path) !== undefined;
     /** The layer that an inherited value comes from */
-    store.getSource = (path) => getLayers(scope).slice(0, -1).findLast(({ overrides }) => getSetting(overrides, path) !== undefined)?.name ?? 'the original settings';
+    store.sourceGet = (path) => getLayers(scope).slice(0, -1).findLast(({ overrides }) => settingGet(overrides, path) !== undefined)?.name ?? 'the original settings';
     /** The layer that decides this setting in the open chat, if it isn't what this scope shows */
-    store.getHidingLayer = (path) => isSame(getSetting(store.config, path), getSetting(store.shown, path))
+    store.layerGetHiding = (path) => isSame(settingGet(store.config, path), settingGet(store.shown, path))
         ? null
-        : getLayers('chat').findLast(({ overrides }) => getSetting(overrides, path) !== undefined)?.name ?? 'the original settings';
+        : getLayers('chat').findLast(({ overrides }) => settingGet(overrides, path) !== undefined)?.name ?? 'the original settings';
     /** Paths of what is different between the settings of this scope and `overrides` */
     store.compare = (overrides) => {
-        const read = (layer) => new Map(listSettings(getOverrides(layer, store.inherited)).filter(([path]) => store.canSet(path)).map(([path, value]) => [JSON.stringify(path), value]));
+        const read = (layer) => new Map(settingsGetAll(overridesGet(layer, store.inherited)).filter(([path]) => store.canSet(path)).map(([path, value]) => [JSON.stringify(path), value]));
         const now = read(store.overrides);
         const next = read(overrides);
         return [...new Set([...now.keys(), ...next.keys()])]
@@ -505,17 +505,17 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
     // # Profiles
 
     const getName = (id) => id === undefined ? 'same as before' : id === '' ? 'Default' : data.profiles[id].name;
-    store.setProfile = (id) => id !== undefined && !isProfile(id) ? false : commit(withLayer({ profile: id }), `Profile: ${getName(id)}`);
+    store.profileSet = (id) => id !== undefined && !isProfile(id) ? false : commit(withLayer({ profile: id }), `Profile: ${getName(id)}`);
     /** Adds a profile, empty or with what the one of this scope changes, and uses it in this scope */
-    store.addProfile = (name, isCopy = false) => {
+    store.profileAdd = (name, isCopy = false) => {
         const source = getProfile(scope);
-        const id = getNewId(data.profiles);
+        const id = idGetNew(data.profiles);
         const overrides = isCopy ? (source ? data.profiles[source].overrides : data.base) : {};
         const next = { ...data, profiles: { ...data.profiles, [id]: { name, overrides } } };
         if (scope === 'chat') {
             // The chat and the settings are saved in different places, so they're two changes
             commit({ data: next }, `New profile: ${name}`);
-            return store.setProfile(id);
+            return store.profileSet(id);
         }
         const before = data;
         data = next;
@@ -523,9 +523,9 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
         data = before;
         return commit({ data: after }, `New profile: ${name}`);
     };
-    store.renameProfile = (id, name) => commit({ data: { ...data, profiles: { ...data.profiles, [id]: { ...data.profiles[id], name } } } }, `Profile: ${name}`);
+    store.profileRename = (id, name) => commit({ data: { ...data, profiles: { ...data.profiles, [id]: { ...data.profiles[id], name } } } }, `Profile: ${name}`);
     /** The cards and chats that used it go back to the one of all the chats */
-    store.deleteProfile = (id) => {
+    store.profileDelete = (id) => {
         const { [id]: deleted, ...profiles } = data.profiles;
         return deleted ? commit({ data: { ...data, profiles, active: data.active === id ? '' : data.active } }, `Deleted profile: ${deleted.name}`) : false;
     };
@@ -533,7 +533,7 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
     // # Cards
 
     /** The card has another file now, or doesn't exist anymore when `to` is null */
-    store.moveCard = (from, to) => {
+    store.cardMove = (from, to) => {
         if (!has(data.cards, from) && !has(marks, from)) {
             return false;
         }
@@ -553,43 +553,43 @@ export function createConfigStore({ defaults, onChange = () => { } }) {
     // ## In their files, see `card-settings.js`
 
     /** The settings that a file has, without what it can't have. Only the ones that exist, so nothing else is shared by accident */
-    store.readCard = (value) => {
+    store.cardSettingsRead = (value) => {
         let overrides = value;
         if (typeof value === 'string') {
             try {
-                overrides = parseConfigText(value);
+                overrides = configTextParse(value);
             } catch {
                 return {};
             }
         }
-        const known = listSettings(clean(overrides)).filter(([path]) => getSetting(defaults, path) !== undefined);
+        const known = settingsGetAll(clean(overrides)).filter(([path]) => settingGet(defaults, path) !== undefined);
         return withoutKeys(known.reduce((result, [path, setting]) => withSetting(result, path, setting), {}), NOT_IN_CARD);
     };
     /** As it's written in the file, '' without any. It's a text because SillyTavern joins objects, and what was removed would stay */
-    store.toCardText = (value) => {
-        const settings = listSettings(store.readCard(value)).sort(([a], [b]) => a.join('.') < b.join('.') ? -1 : 1);
+    store.cardGetText = (value) => {
+        const settings = settingsGetAll(store.cardSettingsRead(value)).sort(([a], [b]) => a.join('.') < b.join('.') ? -1 : 1);
         return settings.length ? JSON.stringify(settings.reduce((result, [path, setting]) => withSetting(result, path, setting), {})) : '';
     };
-    store.getCardText = (key) => store.toCardText(data.cards[key]?.overrides);
-    store.isCardMark = (key, text) => marks[key]?.hash === hashSetting(text);
-    store.isCardRefused = (key, text) => store.isCardMark(key, text) && Boolean(marks[key].refused);
-    store.setCardMark = (key, text, refused) => {
+    store.cardGetSavedText = (key) => store.cardGetText(data.cards[key]?.overrides);
+    store.cardIsMarked = (key, text) => marks[key]?.hash === settingGetHash(text);
+    store.cardIsRefused = (key, text) => store.cardIsMarked(key, text) && Boolean(marks[key].refused);
+    store.cardSetMark = (key, text, refused) => {
         const { [key]: before, ...others } = marks;
-        const mark = text ? { hash: hashSetting(text), ...(refused && { refused: true }) } : undefined;
+        const mark = text ? { hash: settingGetHash(text), ...(refused && { refused: true }) } : undefined;
         if (!isSame(before, mark)) {
             marks = mark ? { ...others, [key]: mark } : others;
             onChange(store, { type: 'mark', isChat: false });
         }
     };
     /** Uses the settings of its file, in the place of the ones that the player had for it */
-    store.importCard = (key, value, name) => {
+    store.cardImport = (key, value, name) => {
         const { overrides = {}, ...card } = data.cards[key] ?? {};
-        const own = NOT_IN_CARD.map(path => path.split('.')).map(path => [path, getSetting(overrides, path)]).filter(([, setting]) => setting !== undefined);
-        const next = own.reduce((result, [path, setting]) => withSetting(result, path, setting), store.readCard(value));
+        const own = NOT_IN_CARD.map(path => path.split('.')).map(path => [path, settingGet(overrides, path)]).filter(([, setting]) => setting !== undefined);
+        const next = own.reduce((result, [path, setting]) => withSetting(result, path, setting), store.cardSettingsRead(value));
         return commit({ data: { ...data, cards: { ...data.cards, [key]: { ...card, overrides: next } } } }, `Settings of the card ${name}`);
     };
     /** A copy of a card has its settings too */
-    store.copyCard = (from, to) => {
+    store.cardCopy = (from, to) => {
         const copyOf = (map) => has(map, from) ? { ...map, [to]: map[from] } : map;
         data = { ...data, cards: copyOf(data.cards) };
         marks = copyOf(marks);

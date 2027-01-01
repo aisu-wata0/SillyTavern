@@ -10,35 +10,35 @@ import oldDefaults from '../../public/scripts/ara/config-old-defaults.js';
 import NAMES_OLD from '../../public/scripts/ara/config-old-names.js';
 import { SECTIONS, UNUSED } from '../../public/scripts/ara/config-fields.js';
 import {
-    createConfigStore, findProblems, getOverrides, getSetting, hashSetting, isSavedAsOverrides, listSettings, mergeConfig, namesUpdate, parseConfigText, toSavedText, withoutOldDefaults,
+    configStoreCreate, problemsFind, overridesGet, settingGet, settingGetHash, isSavedAsOverrides, settingsGetAll, configMerge, namesUpdate, configTextParse, toSavedText, withoutOldDefaults,
 } from '../../public/scripts/ara/config-store.js';
 
 const small = { url: 'a', summary: { enabled: false, turns: 2 }, words: ['x', 'y'], empty: {} };
 const create = () => {
     const changes = [];
-    const store = createConfigStore({ defaults: small, onChange: (_store, change) => changes.push(change) });
+    const store = configStoreCreate({ defaults: small, onChange: (_store, change) => changes.push(change) });
     return { store, changes };
 };
 
 test('only what is different is an override, and it can be completed again', () => {
     const config = { ...small, summary: { enabled: true, turns: 2 }, words: ['x'], mine: { a: 1 } };
-    const overrides = getOverrides(config, small);
+    const overrides = overridesGet(config, small);
     assert.deepStrictEqual(overrides, { summary: { enabled: true }, words: ['x'], mine: { a: 1 } });
-    assert.deepStrictEqual(mergeConfig(overrides, small), config);
-    assert.deepStrictEqual(getOverrides(defaults, defaults), {});
-    assert.deepStrictEqual(mergeConfig({}, defaults), defaults);
+    assert.deepStrictEqual(configMerge(overrides, small), config);
+    assert.deepStrictEqual(overridesGet(defaults, defaults), {});
+    assert.deepStrictEqual(configMerge({}, defaults), defaults);
 });
 
 test('what was removed from a list stays removed, also all of it', () => {
-    assert.deepStrictEqual(mergeConfig({ words: ['y'] }, small).words, ['y']);
-    assert.deepStrictEqual(mergeConfig({ words: [] }, small).words, []);
-    assert.deepStrictEqual(getOverrides({ words: [] }, small), { words: [] });
+    assert.deepStrictEqual(configMerge({ words: ['y'] }, small).words, ['y']);
+    assert.deepStrictEqual(configMerge({ words: [] }, small).words, []);
+    assert.deepStrictEqual(overridesGet({ words: [] }, small), { words: [] });
 });
 
 test('null and another kind of value are the default', () => {
     for (const wrong of [{ summary: 1 }, { summary: null }, { words: 'x' }, { url: null }, { url: {} }, { summary: [] }]) {
-        assert.deepStrictEqual(mergeConfig(wrong, small), small, JSON.stringify(wrong));
-        assert.deepStrictEqual(getOverrides(wrong, small), {}, JSON.stringify(wrong));
+        assert.deepStrictEqual(configMerge(wrong, small), small, JSON.stringify(wrong));
+        assert.deepStrictEqual(overridesGet(wrong, small), {}, JSON.stringify(wrong));
     }
 });
 
@@ -80,20 +80,20 @@ test('writing the default, or the same value, is not a change', () => {
 
 test('nothing changes the defaults, and random changes are undone one by one', () => {
     const before = JSON.stringify(defaults);
-    const store = createConfigStore({ defaults });
-    const paths = listSettings(defaults).map(([path]) => path);
+    const store = configStoreCreate({ defaults });
+    const paths = settingsGetAll(defaults).map(([path]) => path);
     let seed = 7;
     const random = (max) => (seed = (seed * 16807) % 2147483647) % max;
     const states = [store.overrides];
     for (let i = 0; i < 150; i++) {
         const path = paths[random(paths.length)];
-        const value = getSetting(defaults, path);
+        const value = settingGet(defaults, path);
         const isReset = random(3) === 0;
         const next = Array.isArray(value) ? value.slice(random(value.length + 1)) : typeof value === 'number' ? value + random(3) : typeof value === 'string' ? value + 'x'.repeat(random(3)) : !value;
         if (isReset ? store.reset(path, 'x') : store.set(path, next, 'x')) {
             states.push(store.overrides);
         }
-        assert.deepStrictEqual(getOverrides(store.config, defaults), store.overrides);
+        assert.deepStrictEqual(overridesGet(store.config, defaults), store.overrides);
     }
     for (const state of states.slice(0, -1).reverse()) {
         store.undo();
@@ -106,33 +106,33 @@ test('nothing changes the defaults, and random changes are undone one by one', (
     assert.strictEqual(JSON.stringify(defaults), before);
 });
 
-const openChat = (store, chat = null, key = 'mary.png') => store.setContext({ card: { key, name: key }, chat, hasChat: true });
+const openChat = (store, chat = null, key = 'mary.png') => store.contextSet({ card: { key, name: key }, chat, hasChat: true });
 
 test('the layers: defaults, Default profile, profile, card and chat', () => {
     const { store, changes } = create();
     const turns = ['summary', 'turns'];
     store.set(turns, 3, 'Turns');
-    store.addProfile('Long story');
-    assert.deepStrictEqual([store.overrides, store.shown.summary.turns, store.getSource(turns)], [{}, 3, 'the Default profile']);
+    store.profileAdd('Long story');
+    assert.deepStrictEqual([store.overrides, store.shown.summary.turns, store.sourceGet(turns)], [{}, 3, 'the Default profile']);
     store.set(turns, 4, 'Turns');
     openChat(store);
-    store.setScope('card');
-    assert.strictEqual(store.getSource(turns), 'the profile "Long story"');
+    store.scopeSet('card');
+    assert.strictEqual(store.sourceGet(turns), 'the profile "Long story"');
     store.set(turns, 5, 'Turns');
     assert.strictEqual(changes.at(-1).isChat, false);
-    store.setScope('chat');
-    assert.deepStrictEqual([store.shown.summary.turns, store.getSource(turns)], [5, 'this card']);
+    store.scopeSet('chat');
+    assert.deepStrictEqual([store.shown.summary.turns, store.sourceGet(turns)], [5, 'this card']);
     store.set(turns, 6, 'Turns');
     assert.strictEqual(changes.at(-1).isChat, true);
     assert.strictEqual(store.config.summary.turns, 6);
-    store.setScope('all');
-    assert.deepStrictEqual([store.shown.summary.turns, store.getHidingLayer(turns), store.getHidingLayer(['words'])], [4, 'this chat', null]);
+    store.scopeSet('all');
+    assert.deepStrictEqual([store.shown.summary.turns, store.layerGetHiding(turns), store.layerGetHiding(['words'])], [4, 'this chat', null]);
     // Another card, without anything of its own
     openChat(store, null, 'shiho.png');
     assert.strictEqual(store.config.summary.turns, 4);
     openChat(store);
     assert.strictEqual(store.config.summary.turns, 5);
-    store.setContext({});
+    store.contextSet({});
     assert.deepStrictEqual([store.config.summary.turns, store.canUse('card'), store.canUse('chat')], [4, false, false]);
 });
 
@@ -141,7 +141,7 @@ test('a layer can go back to the original value, over another that changed it', 
     store.set(['url'], 'b', 'Address');
     store.set(['summary', 'enabled'], true, 'Enabled');
     openChat(store);
-    store.setScope('chat');
+    store.scopeSet('chat');
     assert.ok(store.set(['summary', 'enabled'], false, 'Enabled'));
     assert.deepStrictEqual([store.overrides, store.config.summary.enabled], [{ summary: { enabled: false } }, false]);
     const other = create().store;
@@ -152,40 +152,40 @@ test('a layer can go back to the original value, over another that changed it', 
 
 test('a card and a chat can choose a profile, and a deleted one is skipped', () => {
     const { store } = create();
-    store.addProfile('A');
+    store.profileAdd('A');
     store.set(['words'], ['a'], 'Words');
-    store.addProfile('B', true);
+    store.profileAdd('B', true);
     assert.deepStrictEqual(store.overrides, { words: ['a'] });
     store.set(['words'], ['b'], 'Words');
     const [a, b] = store.profiles.map(({ id }) => id);
-    store.setProfile('');
+    store.profileSet('');
     openChat(store);
-    store.setScope('card');
+    store.scopeSet('card');
     assert.strictEqual(store.profile, undefined);
-    store.setProfile(a);
+    store.profileSet(a);
     assert.deepStrictEqual(store.config.words, ['a']);
-    store.setScope('chat');
-    store.setProfile(b);
+    store.scopeSet('chat');
+    store.profileSet(b);
     assert.deepStrictEqual(store.config.words, ['b']);
-    store.setProfile('');
+    store.profileSet('');
     assert.deepStrictEqual(store.config.words, small.words);
-    store.setProfile(b);
-    store.renameProfile(b, 'B2');
-    assert.strictEqual(store.getSource(['words']), 'the profile "B2"');
-    store.deleteProfile(b);
+    store.profileSet(b);
+    store.profileRename(b, 'B2');
+    assert.strictEqual(store.sourceGet(['words']), 'the profile "B2"');
+    store.profileDelete(b);
     assert.deepStrictEqual([store.profile, store.config.words], [undefined, ['a']]);
     store.undo();
     assert.deepStrictEqual([store.profile, store.config.words], [b, ['b']]);
-    assert.strictEqual(store.setProfile('missing'), false);
+    assert.strictEqual(store.profileSet('missing'), false);
 });
 
 test('an undo of the chat is lost with the chat, and the others stay', () => {
     const { store } = create();
     openChat(store);
     store.set(['url'], 'b', 'Address');
-    store.setScope('chat');
+    store.scopeSet('chat');
     store.set(['words'], [], 'Words');
-    store.setScope('all');
+    store.scopeSet('all');
     store.set(['summary', 'turns'], 9, 'Turns');
     openChat(store, { overrides: { words: ['mine'] } });
     store.undo();
@@ -193,9 +193,9 @@ test('an undo of the chat is lost with the chat, and the others stay', () => {
     store.undo();
     assert.deepStrictEqual([store.config.url, store.config.words, store.undo()], ['a', ['mine'], false]);
     // An undo shows the scope that it changes
-    store.setScope('chat');
+    store.scopeSet('chat');
     store.set(['words'], ['x'], 'Words');
-    store.setScope('all');
+    store.scopeSet('all');
     store.undo();
     assert.strictEqual(store.scope, 'chat');
 });
@@ -205,7 +205,7 @@ test('a chat of someone else can\'t change where the login is sent, or break any
     openChat(store, JSON.parse('{ "profile": 5, "overrides": { "url": "http://evil", "voting": { "url": "http://evil" }, "words": "x", "summary": { "turns": 7 }, "__proto__": { "bad": 1 } } }'));
     assert.deepStrictEqual(store.config, { ...small, summary: { enabled: false, turns: 7 } });
     assert.strictEqual(store.config.bad, undefined);
-    store.setScope('chat');
+    store.scopeSet('chat');
     assert.deepStrictEqual([store.set(['url'], 'c', 'Address'), store.canSet(['url']), store.compare({ url: 'c', summary: { turns: 7 } })], [false, false, []]);
     store.replace({ url: 'c', words: [] }, 'JSON');
     assert.deepStrictEqual([store.config.url, store.config.words], ['a', []]);
@@ -219,12 +219,12 @@ test('the layers are saved with the settings, and a card can be renamed', () => 
     const { store } = create();
     assert.deepStrictEqual(store.saved, {});
     openChat(store);
-    store.setScope('card');
+    store.scopeSet('card');
     store.set(['words'], [], 'Words');
     assert.deepStrictEqual(store.saved, { $layers: { profiles: {}, active: '', cards: { 'mary.png': { overrides: { words: [] } } } } });
-    assert.ok(store.moveCard('mary.png', 'anna.png'));
+    assert.ok(store.cardMove('mary.png', 'anna.png'));
     assert.deepStrictEqual([Object.keys(store.saved.$layers.cards), store.config.words], [['anna.png'], []]);
-    assert.ok(store.moveCard('anna.png', null));
+    assert.ok(store.cardMove('anna.png', null));
     assert.deepStrictEqual(store.saved, {});
     store.load({ url: 'b', $layers: { profiles: { x: { name: 'X', overrides: { words: 'wrong', summary: { turns: 2 } } }, y: 1 }, active: 'gone', cards: [] } });
     assert.deepStrictEqual(store.saved.$layers, { profiles: { x: { name: 'X', overrides: { summary: { turns: 2 } } } }, active: 'gone', cards: {} });
@@ -235,7 +235,7 @@ test('both kinds of JSON give the same settings back', () => {
     const { store } = create();
     store.replace({ url: 'b', words: ['"\\d+"\n'], mine: { a: [{ b: null }] } }, 'x');
     for (const config of [store.overrides, store.config]) {
-        assert.deepStrictEqual(store.compare(parseConfigText(JSON.stringify(config, null, 2))), []);
+        assert.deepStrictEqual(store.compare(configTextParse(JSON.stringify(config, null, 2))), []);
     }
     assert.deepStrictEqual(store.compare({ url: 'c' }), [['url'], ['words'], ['mine', 'a']]);
 });
@@ -246,9 +246,9 @@ test('the text can have comments, other quotes and names without quotes, like th
         url: 'it\'s', /* two { */ "a b": [1, -2.5, .5, 1e3,],
         long: ` + '`line 1\nline 2 \\d \\`x\\``' + String.raw`, regex: "\\[[\\s\\S]+?\\]", code: "\u0041\x41", no: null, $x_1: true,
     }`;
-    assert.deepStrictEqual(parseConfigText(text), new Function(`return ${text}`)());
+    assert.deepStrictEqual(configTextParse(text), new Function(`return ${text}`)());
     const source = fs.readFileSync(new URL('../../public/scripts/ara/config-default.js', import.meta.url), 'utf8').split('export default ')[1].trim().replace(/;$/, '');
-    assert.deepStrictEqual(parseConfigText(source), defaults);
+    assert.deepStrictEqual(configTextParse(source), defaults);
 });
 
 test('a text with an error says where, and code never runs', () => {
@@ -259,16 +259,16 @@ test('a text with an error says where, and code never runs', () => {
         '{ "__proto__": { "x": 1 } }': /name of a setting/, '{ a: `${globalThis.wasRun = true}` }': /can't be used/, '{ a: truely }': /can't be read/, '{ a: 1px }': /can't be read/,
     };
     for (const [text, reason] of Object.entries(wrong)) {
-        assert.throws(() => parseConfigText(text), reason, text);
+        assert.throws(() => configTextParse(text), reason, text);
     }
     assert.strictEqual(globalThis.wasRun, false);
 });
 
 test('values of another kind are refused with their name', () => {
-    assert.deepStrictEqual(findProblems({ url: 1, summary: { enabled: 0, turns: '2' }, words: ['x', 1], mine: 'anything' }, small), [
+    assert.deepStrictEqual(problemsFind({ url: 1, summary: { enabled: 0, turns: '2' }, words: ['x', 1], mine: 'anything' }, small), [
         'url has to be a text between " "', 'summary.turns has to be a number', 'words can only have texts',
     ]);
-    assert.deepStrictEqual(findProblems(defaults, defaults), []);
+    assert.deepStrictEqual(problemsFind(defaults, defaults), []);
 });
 
 test('what is saved can be read by older versions, which use it as code', () => {
@@ -276,12 +276,12 @@ test('what is saved can be read by older versions, which use it as code', () => 
     const text = toSavedText(overrides);
     assert.ok(isSavedAsOverrides(text));
     assert.deepStrictEqual(new Function(`return ${text}`)(), overrides);
-    assert.deepStrictEqual(parseConfigText(text), overrides);
+    assert.deepStrictEqual(configTextParse(text), overrides);
 });
 
 test('the defaults of older versions are not changes of the player', () => {
     const old = { summary: { enabled: true, bufferInitial: 'old' }, context_max_tokens: 5800, models: { claude: { user: 'H' } } };
-    const list = { 'summary.bufferInitial': [hashSetting('old')], 'context_max_tokens': [hashSetting(5800)] };
+    const list = { 'summary.bufferInitial': [settingGetHash('old')], 'context_max_tokens': [settingGetHash(5800)] };
     assert.deepStrictEqual(withoutOldDefaults(old, defaults, list), { summary: { enabled: true }, models: { claude: { user: 'H' } } });
     // The one of 2024, with a regex that had lost its backslashes
     assert.deepStrictEqual(withoutOldDefaults({ url: 'http://mine', summary: { preemptive: 2, msg_regexes: { roles: { user: { ooc_bracket: { regex: '[[sS]+?]' } } } } }, game: { injection: { format_system: '{cardJailbreaks} \n {original}' } } }, defaults, oldDefaults), { url: 'http://mine' });
@@ -291,12 +291,12 @@ test('the form has every setting, each once, and its regexes work', () => {
     const names = SECTIONS.flatMap(({ fields }) => Object.keys(fields));
     assert.strictEqual(new Set(names).size, names.length);
     for (const name of names) {
-        assert.notStrictEqual(getSetting(defaults, name.split('.')), undefined, name);
+        assert.notStrictEqual(settingGet(defaults, name.split('.')), undefined, name);
     }
-    const missing = listSettings(defaults).map(([path]) => path.join('.')).filter(name => !names.includes(name) && !UNUSED.includes(name));
+    const missing = settingsGetAll(defaults).map(([path]) => path.join('.')).filter(name => !names.includes(name) && !UNUSED.includes(name));
     assert.deepStrictEqual(missing, []);
     for (const [name, field] of SECTIONS.flatMap(({ fields }) => Object.entries(fields))) {
-        const value = getSetting(defaults, name.split('.'));
+        const value = settingGet(defaults, name.split('.'));
         if (field.regex) {
             [value].flat().forEach(regex => new RegExp(regex));
         } else {
@@ -317,7 +317,7 @@ test('the form has every setting, each once, and its regexes work', () => {
 const withOldNames = () => NAMES_OLD.reduce((config, [path, nameNew]) => {
     const pathOld = path.replace('*', 'default').split('.');
     const pathNew = [...pathOld.slice(0, -1), nameNew];
-    const value = getSetting(defaults, pathNew);
+    const value = settingGet(defaults, pathNew);
     const changed = typeof value === 'boolean' ? !value : Array.isArray(value) ? ['mine'] : typeof value === 'string' ? 'mine' : value === undefined ? ['mine'] : Object.fromEntries(Object.entries(value).map(([key, inside]) => [key, typeof inside === 'string' ? 'mine' : { ...inside, mine: 'x' }]));
     const setIn = (inside, [key, ...rest]) => ({ ...inside, [key]: rest.length ? setIn(inside?.[key], rest) : changed });
     return setIn(config, pathOld);
@@ -326,10 +326,10 @@ const withOldNames = () => NAMES_OLD.reduce((config, [path, nameNew]) => {
 test('every older name of a setting has a place in the new ones', () => {
     for (const [path, nameNew] of NAMES_OLD) {
         const parts = path.replace('*', 'default').split('.');
-        assert.strictEqual(getSetting(defaults, parts), undefined, path);
+        assert.strictEqual(settingGet(defaults, parts), undefined, path);
         // This one is optional, it uses the one of the first line
         if (nameNew !== 'lineLastFilterRegexes') {
-            assert.notStrictEqual(getSetting(defaults, [...parts.slice(0, -1), nameNew]), undefined, nameNew);
+            assert.notStrictEqual(settingGet(defaults, [...parts.slice(0, -1), nameNew]), undefined, nameNew);
         }
     }
 });
@@ -343,28 +343,28 @@ test('saved settings with the older names keep their values, in every layer', ()
     assert.strictEqual(now.ui.sheetMini, !defaults.ui.sheetMini);
     assert.strictEqual(now.summary.toastsDisable, !defaults.summary.toastsDisable);
     assert.deepStrictEqual(now.models.default.summary.cropAfterTexts, ['mine']);
-    assert.deepStrictEqual(getOverrides(parseConfigText(toSavedText(old)), defaults), getOverrides(now, defaults));
+    assert.deepStrictEqual(overridesGet(configTextParse(toSavedText(old)), defaults), overridesGet(now, defaults));
 
-    const store = createConfigStore({ defaults });
+    const store = configStoreCreate({ defaults });
     const layers = { profiles: { p: { name: 'P', overrides: old } }, active: '', cards: { 'a.png': { overrides: old } } };
-    for (const saved of [{ ...old, $layers: layers }, parseConfigText(toSavedText({ ...old, $layers: layers }))]) {
+    for (const saved of [{ ...old, $layers: layers }, configTextParse(toSavedText({ ...old, $layers: layers }))]) {
         store.load(saved);
         // Under the other layers, the value of the default is a change too
-        const expected = getOverrides(now, defaults, true);
+        const expected = overridesGet(now, defaults, true);
         assert.deepStrictEqual(store.saved.$layers.profiles.p.overrides, expected);
         assert.deepStrictEqual(store.saved.$layers.cards['a.png'].overrides, expected);
         const { $layers: _, ...base } = store.saved;
-        assert.deepStrictEqual(base, getOverrides(now, defaults));
-        store.setContext({ hasChat: true, chat: { overrides: old } });
+        assert.deepStrictEqual(base, overridesGet(now, defaults));
+        store.contextSet({ hasChat: true, chat: { overrides: old } });
         assert.strictEqual(store.config.results.blockLastOnly, !defaults.results.blockLastOnly);
-        store.setScope('chat');
+        store.scopeSet('chat');
         assert.deepStrictEqual(store.overrides, expected);
-        store.setScope('all');
+        store.scopeSet('all');
     }
     // In the file of a card
-    assert.strictEqual(store.toCardText(JSON.stringify(old)), store.toCardText(now));
-    assert.notStrictEqual(store.toCardText(old), '');
-    assert.deepStrictEqual(findProblems(now, defaults).filter(problem => !/lineLastFilterRegexes/.test(JSON.stringify(problem))), []);
+    assert.strictEqual(store.cardGetText(JSON.stringify(old)), store.cardGetText(now));
+    assert.notStrictEqual(store.cardGetText(old), '');
+    assert.deepStrictEqual(problemsFind(now, defaults).filter(problem => !/lineLastFilterRegexes/.test(JSON.stringify(problem))), []);
 });
 
 test('with both names of a setting, the new one stays', () => {

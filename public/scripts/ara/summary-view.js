@@ -1,5 +1,5 @@
 /** The Summary tab of the panel. It only draws what `summaries.js` gives, and tells it what the player does */
-import { make, setDisabled } from './dom.js';
+import { make, disabledSet } from './dom.js';
 
 const find = (selector) => document.querySelector(selector);
 
@@ -30,8 +30,8 @@ export function summaryShow({ shown, chats, summaries, busy, problem }) {
     find('#ARA-summary_title_button').style.display = busy?.kind === 'write' ? '' : 'none';
     find('#ARA_button_summary_regenerate_text').textContent = busy?.kind === 'write' ? 'Writing…' : 'Write again';
     find('#ARA_summary_waiting').style.display = busy?.kind === 'save' ? '' : 'none';
-    setDisabled(find('#ARA_summary_send'), Boolean(busy));
-    setDisabled(find('#ARA_button_summary_regenerate'), Boolean(busy));
+    disabledSet(find('#ARA_summary_send'), Boolean(busy));
+    disabledSet(find('#ARA_button_summary_regenerate'), Boolean(busy));
     if (!shown) {
         return;
     }

@@ -2,14 +2,14 @@
 import { localforage } from '../../lib.js';
 import { getCurrentChatId } from '../../script.js';
 import { eventSource, event_types } from '../events.js';
-import { createContextMeter } from './context-meter.js';
-import { button, icon, make, setPressed } from './dom.js';
-import { createMiniSheet } from './mini-sheet.js';
-import { ARA_openTab, ARA_showHasSheet } from './panel.js';
-import { createQuestLog } from './quest-log.js';
-import { getChanges, getNumbers, toSavedSheet } from './sheet-data.js';
-import { createStatEditor } from './stat-editor.js';
-import { createTimeMachine } from './time-machine.js';
+import { contextMeterCreate } from './context-meter.js';
+import { button, icon, make, pressedSet } from './dom.js';
+import { miniSheetCreate } from './mini-sheet.js';
+import { panelOpenTab, panelShowHasSheet } from './panel.js';
+import { questLogCreate } from './quest-log.js';
+import { changesGet, numbersGet, toSavedSheet } from './sheet-data.js';
+import { statEditorCreate } from './stat-editor.js';
+import { timeMachineCreate } from './time-machine.js';
 
 const SHEETS_MAX = 100;
 const savedSheets = localforage.createInstance({ name: 'SillyTavern_ARA_sheets' });
@@ -26,56 +26,56 @@ let miniSheet = null;
 let tools = [];
 let openTool = null;
 
-export const getShownGame = () => current;
+export const gameGetShown = () => current;
 
-export function createChangesList(sheet) {
-    const changes = getChanges(sheet);
+export function changesListCreate(sheet) {
+    const changes = changesGet(sheet);
     return changes.length === 0 ? null : make('ul', { className: 'ara-changes', attributes: { 'aria-label': 'Changes of the last reply' } },
         ...changes.map(({ label, text, tone }) => make('li', { className: `ara-${tone}` }, make('span', { textContent: label }), ' ', make('b', { textContent: text }))));
 }
 
-const hasContent = (sheet) => Boolean(sheet?.render?.text || getNumbers(sheet).length);
+const hasContent = (sheet) => Boolean(sheet?.render?.text || numbersGet(sheet).length);
 
 /** For the cards that don't say how their sheet looks */
-const createNumbersList = (sheet) => make('dl', { className: 'ara-numbers' },
-    ...getNumbers(sheet).flatMap(({ label, value, max }) => [make('dt', { textContent: label }), make('dd', { textContent: max === undefined ? value : `${value}/${max}` })]));
+const numbersListCreate = (sheet) => make('dl', { className: 'ara-numbers' },
+    ...numbersGet(sheet).flatMap(({ label, value, max }) => [make('dt', { textContent: label }), make('dd', { textContent: max === undefined ? value : `${value}/${max}` })]));
 
 /** Shows a sheet, also one that isn't the current one */
-export function drawSheet(sheet) {
+export function sheetShow(sheet) {
     const text = sheet?.render?.text;
     const element = find('#ARA-sheet');
     if (text) {
         render(element, text);
     } else {
-        element.replaceChildren(...(hasContent(sheet) ? [createNumbersList(sheet)] : []));
+        element.replaceChildren(...(hasContent(sheet) ? [numbersListCreate(sheet)] : []));
     }
-    find('#ARA-sheet-changes').replaceChildren(...[sheet && getSettings().changesLast && createChangesList(sheet)].filter(Boolean));
+    find('#ARA-sheet-changes').replaceChildren(...[sheet && getSettings().changesLast && changesListCreate(sheet)].filter(Boolean));
 }
 
-function setTool(tool) {
+function toolSet(tool) {
     openTool?.close();
     openTool = tool;
     for (const { element, button: toggle } of tools) {
         element.hidden = element !== tool?.element;
-        setPressed(toggle, element === tool?.element);
+        pressedSet(toggle, element === tool?.element);
     }
     tool?.open();
 }
 
 /** The lines that the game wasn't sure about, if the player wants to know */
-function createUnclearList() {
+function unclearListCreate() {
     const unclear = getSettings().warningUnclear ? current?.unclear ?? [] : [];
     return unclear.length === 0 ? null : make('div', { className: 'ara-warning ara-unclear' }, icon('fa-circle-question'),
         make('div', {}, make('b', { textContent: 'Lines of the last reply that might be wrong' }), make('ul', {}, ...unclear.map(({ line, reason }) => make('li', {}, make('code', { textContent: line }), `: ${reason}`)))));
 }
 
 function show() {
-    drawSheet(current?.sheet);
-    find('#ARA-sheet-unclear').replaceChildren(...[createUnclearList()].filter(Boolean));
-    find('#ARA-context').replaceChildren(...[getSettings().contextMeter && createContextMeter(current?.context)].filter(Boolean));
+    sheetShow(current?.sheet);
+    find('#ARA-sheet-unclear').replaceChildren(...[unclearListCreate()].filter(Boolean));
+    find('#ARA-context').replaceChildren(...[getSettings().contextMeter && contextMeterCreate(current?.context)].filter(Boolean));
     find('#ARA-sheet-tools').hidden = !current;
     miniSheet.update(getSettings().isOn ? current : null, getSettings());
-    ARA_showHasSheet(hasContent(current?.sheet));
+    panelShowHasSheet(hasContent(current?.sheet));
 }
 
 /** Another sheet: the quests are read again, and the others closed, what they show is old */
@@ -84,12 +84,12 @@ function showNew() {
     if (openTool?.name === 'quests' && current) {
         openTool.open();
     } else if (openTool && !openTool.isSaving) {
-        setTool(null);
+        toolSet(null);
     }
 }
 
 /** The settings changed, and they say what is shown */
-export function updateSettings() {
+export function sheetSettingsUpdate() {
     show();
     if (openTool?.name === 'history') {
         openTool.open();
@@ -111,7 +111,7 @@ async function save(game) {
 }
 
 /** A sheet that the server sent. It's only shown if its chat is still the open one */
-export function updateSheet(game) {
+export function sheetUpdate(game) {
     if (!game?.chat_id || !hasContent(game.sheet)) {
         return;
     }
@@ -135,7 +135,7 @@ export function updateSheet(game) {
 async function onChatChanged() {
     const chat_id = getCurrentChatId();
     current = null;
-    setTool(null);
+    toolSet(null);
     show();
     const saved = chat_id ? await savedSheets.getItem(chat_id) : null;
     // Another chat can be open now, or the server already sent a new one
@@ -145,23 +145,23 @@ async function onChatChanged() {
     }
 }
 
-const removeExtension = (name) => String(name).replace(/\.jsonl$/, '');
+const extensionRemove = (name) => String(name).replace(/\.jsonl$/, '');
 
-export function initSheetView(options) {
+export function sheetViewInit(options) {
     ({ render, getSettings } = options);
     const toolDefinitions = [
-        { name: 'history', iconName: 'fa-clock-rotate-left', text: 'Past', title: 'The sheet after any reply, and a graph of a stat', ...createTimeMachine({ getGame: getShownGame, request: options.requestHistory, onShow: (sheet) => drawSheet(sheet ?? current?.sheet) }) },
-        { name: 'quests', iconName: 'fa-scroll', text: 'Quests', title: 'The open and complete quests', ...createQuestLog({ getGame: getShownGame }) },
+        { name: 'history', iconName: 'fa-clock-rotate-left', text: 'Past', title: 'The sheet after any reply, and a graph of a stat', ...timeMachineCreate({ getGame: gameGetShown, request: options.requestHistory, onShow: (sheet) => sheetShow(sheet ?? current?.sheet) }) },
+        { name: 'quests', iconName: 'fa-scroll', text: 'Quests', title: 'The open and complete quests', ...questLogCreate({ getGame: gameGetShown }) },
         {
-            name: 'edit', iconName: 'fa-pen-to-square', text: 'Correct', title: 'Correct a stat that the AI got wrong', ...createStatEditor({
-                getGame: getShownGame, getReply: options.getReply, request: options.requestEdit,
+            name: 'edit', iconName: 'fa-pen-to-square', text: 'Correct', title: 'Correct a stat that the AI got wrong', ...statEditorCreate({
+                getGame: gameGetShown, getReply: options.getReply, request: options.requestEdit,
                 saveReply: async (reply, text, game) => {
                     // Another tool or another chat can be opened until it's saved
                     const tool = openTool;
                     tool.isSaving = true;
                     try {
                         await options.saveReply(reply, text);
-                        updateSheet({ ...game, chat_id: reply.chat_id, debugInfo: { unclear: [] } });
+                        sheetUpdate({ ...game, chat_id: reply.chat_id, debugInfo: { unclear: [] } });
                     } finally {
                         tool.isSaving = false;
                     }
@@ -170,9 +170,9 @@ export function initSheetView(options) {
         },
     ];
     tools = toolDefinitions.map(({ iconName, text, title, ...tool }) => {
-        const entry = { ...tool, button: button(iconName, text, title, () => setTool(openTool === entry ? null : entry)) };
+        const entry = { ...tool, button: button(iconName, text, title, () => toolSet(openTool === entry ? null : entry)) };
         entry.element.hidden = true;
-        setPressed(entry.button, false);
+        pressedSet(entry.button, false);
         return entry;
     });
     find('#ARA-sheet-top').append(
@@ -181,20 +181,20 @@ export function initSheetView(options) {
         make('div', { id: 'ARA-sheet-unclear' }),
         make('div', { id: 'ARA-sheet-changes' }));
     find('#ARA-tab-summary').prepend(make('div', { id: 'ARA-context' }));
-    miniSheet = createMiniSheet({ onClick: () => ARA_openTab('sheet') });
+    miniSheet = miniSheetCreate({ onClick: () => panelOpenTab('sheet') });
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
     for (const event of [event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) {
-        eventSource.on(event, (chat_id) => savedSheets.removeItem(removeExtension(chat_id)));
+        eventSource.on(event, (chat_id) => savedSheets.removeItem(extensionRemove(chat_id)));
     }
     eventSource.on(event_types.CHAT_RENAMED, async ({ oldFileName, newFileName }) => {
-        const saved = await savedSheets.getItem(removeExtension(oldFileName));
+        const saved = await savedSheets.getItem(extensionRemove(oldFileName));
         if (saved) {
-            await savedSheets.setItem(removeExtension(newFileName), { ...saved, chat_id: removeExtension(newFileName) });
-            await savedSheets.removeItem(removeExtension(oldFileName));
+            await savedSheets.setItem(extensionRemove(newFileName), { ...saved, chat_id: extensionRemove(newFileName) });
+            await savedSheets.removeItem(extensionRemove(oldFileName));
             await onChatChanged();
         }
     });
     // The settings aren't loaded yet. The first chat that opens shows the rest
-    ARA_showHasSheet(false);
+    panelShowHasSheet(false);
     find('#ARA-sheet-tools').hidden = true;
 }

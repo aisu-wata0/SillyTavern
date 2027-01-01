@@ -8,16 +8,16 @@ import { UNSET_VALUE, writeExtensionField } from '../extensions.js';
 import { groups, selected_group } from '../group-chats.js';
 import { Popup, POPUP_RESULT } from '../popup.js';
 import { power_user } from '../power-user.js';
-import { createCardSettings } from './card-settings.js';
+import { cardSettingsCreate } from './card-settings.js';
 import CONFIG_DEFAULT from './config-default.js';
-import { createConfigForm, createSettingsList } from './config-form.js';
+import { configFormCreate, settingsListCreate } from './config-form.js';
 import CONFIG_OLD_DEFAULTS from './config-old-defaults.js';
-import { createConfigStore, getOverrides, isSavedAsOverrides, namesUpdate, parseConfigText, toSavedText, withoutOldDefaults } from './config-store.js';
+import { configStoreCreate, overridesGet, isSavedAsOverrides, namesUpdate, configTextParse, toSavedText, withoutOldDefaults } from './config-store.js';
 import { make } from './dom.js';
 import { errorGetText, logError, toastShow } from './log.js';
-import { ARA_checkServer } from './panel.js';
-import { updateResultBlocks } from './result-blocks.js';
-import { updateSettings } from './sheet-view.js';
+import { serverCheck } from './panel.js';
+import { resultBlocksUpdate } from './result-blocks.js';
+import { sheetSettingsUpdate } from './sheet-view.js';
 
 /** Address of the game server. A player can use another one with `url` in the settings, e.g. http://127.0.0.1:31210 */
 const SERVER_URL = 'https://arpg-adventure.ngrok-free.dev';
@@ -36,7 +36,7 @@ let form = null;
 /** What is saved in the settings of SillyTavern, or undefined before they're loaded */
 let textSaved = undefined;
 
-const store = createConfigStore({
+const store = configStoreCreate({
     defaults: { ...CONFIG_DEFAULT, url: SERVER_URL },
     onChange: (_store, change) => configOnChange(change),
 });
@@ -53,7 +53,7 @@ export function configGetForServer() {
     return overrides;
 }
 
-/** @param {object?} change See `createConfigStore`. Without one, they were loaded or another chat was opened */
+/** @param {object?} change See `configStoreCreate`. Without one, they were loaded or another chat was opened */
 function configOnChange(change) {
     textSaved = toSavedText(store.saved);
     localStorage.setItem(KEY_COPY, textSaved);
@@ -71,14 +71,14 @@ function configOnChange(change) {
     document.body.classList.toggle('ara-choice-keys', store.config.ui.choiceKeys);
     if (form) {
         form.update(change);
-        updateResultBlocks();
-        updateSettings();
+        resultBlocksUpdate();
+        sheetSettingsUpdate();
     }
     if (change?.cards?.length) {
         cardSettings.save(change.cards);
     }
     if (change && (!change.path || change.path[0] === 'url')) {
-        ARA_checkServer(store.config.url);
+        serverCheck(store.config.url);
     }
 }
 
@@ -90,16 +90,16 @@ function configReadSaved(text) {
         text = text.replaceAll(url, SERVER_URL);
     }
     if (isSavedAsOverrides(text)) {
-        return parseConfigText(text);
+        return configTextParse(text);
     }
     let config;
     try {
-        config = parseConfigText(text);
+        config = configTextParse(text);
     } catch {
         // It was code, so it could have anything. It's the text that this player wrote
         config = namesUpdate(new Function(`return ${text}`)());
     }
-    return withoutOldDefaults(getOverrides(config, store.defaults), store.defaults, CONFIG_OLD_DEFAULTS);
+    return withoutOldDefaults(overridesGet(config, store.defaults), store.defaults, CONFIG_OLD_DEFAULTS);
 }
 
 /** Uses a saved config. Returns false if there isn't one, or it can't be read */
@@ -159,13 +159,13 @@ async function cardAsk({ name, overrides, hasOwn }) {
     const question = make('div', { className: 'ara-card-question' },
         make('h3', { textContent: `Use the RPG settings of ${name}?` }),
         make('p', { textContent: `This card came with RPG settings. They're only used in its chats.${hasOwn ? ' They replace the ones that you have for this card.' : ''}` }),
-        createSettingsList(overrides));
+        settingsListCreate(overrides));
     const answer = await Popup.show.confirm(null, question, { okButton: 'Use them', cancelButton: 'Don\'t use them' });
     return answer === POPUP_RESULT.AFFIRMATIVE;
 }
 
 /** The settings of a card are in its file too, to share them with it */
-const cardSettings = createCardSettings({
+const cardSettings = cardSettingsCreate({
     store,
     read: cardRead,
     write: cardWrite,
@@ -201,15 +201,15 @@ function chatOnChange() {
     } else if (character) {
         card = { key: character.avatar, name: character.name };
     }
-    store.setContext({ card, chat: chat_metadata.ara_settings, hasChat: Boolean(getCurrentChatId()) });
+    store.contextSet({ card, chat: chat_metadata.ara_settings, hasChat: Boolean(getCurrentChatId()) });
     cardCheckOpen();
 }
 
 /** Shows the form, and follows the chats and the cards */
 export function configInit() {
-    form = createConfigForm(document.querySelector('#ARA-config'), store, { getOldText: () => localStorage.getItem(KEY_OLD) });
+    form = configFormCreate(document.querySelector('#ARA-config'), store, { getOldText: () => localStorage.getItem(KEY_OLD) });
     eventSource.on(event_types.CHAT_CHANGED, chatOnChange);
-    eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => store.moveCard(from, to));
-    eventSource.on(event_types.CHARACTER_DUPLICATED, ({ oldAvatar, newAvatar }) => store.copyCard(oldAvatar, newAvatar));
-    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => store.moveCard(character?.avatar, null));
+    eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => store.cardMove(from, to));
+    eventSource.on(event_types.CHARACTER_DUPLICATED, ({ oldAvatar, newAvatar }) => store.cardCopy(oldAvatar, newAvatar));
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => store.cardMove(character?.avatar, null));
 }

@@ -1,6 +1,6 @@
 /** The login with Discord, that the game server asks for. Discord returns it in the address of the page, and it's kept in the browser */
 import { logDebug, logError, toastShow } from './log.js';
-import { ARA_showLogin } from './panel.js';
+import { panelShowLogin } from './panel.js';
 
 const FIELDS = ['id', 'accessToken', 'tokenType', 'expiresIn', 'expiresAt'];
 const NAME_KEY = 'ARA_local.userName';
@@ -33,7 +33,7 @@ function loginSave() {
     }
 }
 
-const loginShow = () => ARA_showLogin({ isLoggedIn: Boolean(login), isExpired, name: localStorage.getItem(NAME_KEY), expiresAt: login?.expiresAt });
+const loginShow = () => panelShowLogin({ isLoggedIn: Boolean(login), isExpired, name: localStorage.getItem(NAME_KEY), expiresAt: login?.expiresAt });
 
 /** The login that Discord wrote in the address of the page, or null. It's removed from there, and from the history of the browser */
 function loginTakeFromAddress() {

@@ -4,45 +4,45 @@ const NUMBER_TYPES = ['value', 'value_max', 'event_count'];
 const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** "sexual_knowledge" => "Sexual knowledge", "healthMax" => "Health max" */
-export function getLabel(name) {
+export function labelGet(name) {
     const text = String(name).replace(/_+/g, ' ').replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`).trim();
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** All the stats with a number, as `{ id, name, label, value, max }`. `max` is undefined when it has none */
-export function getNumbers(sheet) {
+export function numbersGet(sheet) {
     const stats = sheet?.stats ?? {};
     return NUMBER_TYPES.flatMap(type => {
         const all = isMap(stats[type]) ? stats[type] : {};
         return Object.entries(all)
             .filter(([name, value]) => typeof value === 'number' && !(name.endsWith('Max') && typeof all[name.slice(0, -3)] === 'number'))
-            .map(([name, value]) => ({ id: `${type}.${name}`, name, label: getLabel(name), value, max: typeof all[`${name}Max`] === 'number' ? all[`${name}Max`] : undefined }));
+            .map(([name, value]) => ({ id: `${type}.${name}`, name, label: labelGet(name), value, max: typeof all[`${name}Max`] === 'number' ? all[`${name}Max`] : undefined }));
     });
 }
 
-/** Like `getNumbers`, for the levels of the skills */
-export const getSkillLevels = (sheet) => Object.entries(isMap(sheet?.skills) ? sheet.skills : {})
+/** Like `numbersGet`, for the levels of the skills */
+export const skillLevelsGet = (sheet) => Object.entries(isMap(sheet?.skills) ? sheet.skills : {})
     .filter(([, skill]) => typeof skill?.lvl === 'number')
-    .map(([name, { lvl }]) => ({ id: `skills.${name}`, name, label: `${getLabel(name)} (level)`, value: lvl }));
+    .map(([name, { lvl }]) => ({ id: `skills.${name}`, name, label: `${labelGet(name)} (level)`, value: lvl }));
 
-export const formatChange = (number) => `${number > 0 ? '+' : number < 0 ? '\u2212' : ''}${Math.abs(Number(number.toPrecision(12)))}`;
+export const changeFormat = (number) => `${number > 0 ? '+' : number < 0 ? '\u2212' : ''}${Math.abs(Number(number.toPrecision(12)))}`;
 
 /** What the last reply changed, as `{ label, text, tone }`. The tone is "plus", "minus" or "new" */
-export function getChanges(sheet) {
+export function changesGet(sheet) {
     const changes = isMap(sheet?.changes) ? sheet.changes : {};
-    const numbers = new Map(getNumbers(sheet).map(number => [number.name, number]));
+    const numbers = new Map(numbersGet(sheet).map(number => [number.name, number]));
     const result = [];
     for (const [name, change] of Object.entries(changes)) {
         if (typeof change === 'number' && change !== 0) {
             const number = numbers.get(name);
             const now = number ? ` (${number.value}${number.max === undefined ? '' : `/${number.max}`})` : '';
-            result.push({ label: number?.label ?? getLabel(name), text: `${formatChange(change)}${now}`, tone: change > 0 ? 'plus' : 'minus' });
+            result.push({ label: number?.label ?? labelGet(name), text: `${changeFormat(change)}${now}`, tone: change > 0 ? 'plus' : 'minus' });
         } else if (typeof change === 'string' && change) {
-            result.push({ label: getLabel(name), text: change, tone: 'new' });
+            result.push({ label: labelGet(name), text: change, tone: 'new' });
         }
     }
     for (const [name, skill] of Object.entries(isMap(sheet?.skills) ? sheet.skills : {})) {
-        const label = getLabel(name);
+        const label = labelGet(name);
         if (skill?.new) {
             result.push({ label, text: 'new skill', tone: 'new' });
             continue;
@@ -52,10 +52,10 @@ export function getChanges(sheet) {
             result.push({ label, text: `level ${skill.lvl}`, tone: lvl > 0 ? 'plus' : 'minus' });
         }
         if (exp) {
-            result.push({ label, text: `${formatChange(exp)} XP`, tone: exp > 0 ? 'plus' : 'minus' });
+            result.push({ label, text: `${changeFormat(exp)} XP`, tone: exp > 0 ? 'plus' : 'minus' });
         }
     }
-    const { open, complete } = getQuests(sheet);
+    const { open, complete } = questsGet(sheet);
     for (const quest of open) {
         if (quest.isNew || quest.isChanged) {
             result.push({ label: quest.name, text: quest.isNew ? 'new quest' : 'quest progress', tone: quest.isNew ? 'new' : 'plus' });
@@ -68,9 +68,9 @@ export function getChanges(sheet) {
 }
 
 /** The open and the complete quests, the newest first */
-export function getQuests(sheet) {
+export function questsGet(sheet) {
     const read = (type) => Object.entries(isMap(sheet?.quests?.[type]) ? sheet.quests[type] : {}).map(([name, quest]) => ({
-        name: getLabel(name),
+        name: labelGet(name),
         description: quest?.description || '',
         progress: quest?.progress_count || 0,
         comments: Array.isArray(quest?.comments) ? quest.comments : [],
@@ -83,8 +83,8 @@ export function getQuests(sheet) {
 }
 
 /** The stats of the small sheet over the message box: the ones of `names`, or the main ones if it's empty */
-export function getMainNumbers(sheet, names = []) {
-    const numbers = getNumbers(sheet);
+export function numbersGetMain(sheet, names = []) {
+    const numbers = numbersGet(sheet);
     if (names.length) {
         const clean = (text) => text.toLowerCase().replace(/[\s_]+/g, '');
         return names.flatMap(name => numbers.find(number => clean(number.name) === clean(name)) ?? []);

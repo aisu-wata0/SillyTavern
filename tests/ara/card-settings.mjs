@@ -4,8 +4,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert';
-import { createConfigStore } from '../../public/scripts/ara/config-store.js';
-import { createCardSettings } from '../../public/scripts/ara/card-settings.js';
+import { configStoreCreate } from '../../public/scripts/ara/config-store.js';
+import { cardSettingsCreate } from '../../public/scripts/ara/card-settings.js';
 
 const defaults = { url: 'a', voting: { url: 'b', enabled: false }, userName: 'Human', summary: { enabled: false, turns: 2 }, words: ['x', 'y'] };
 
@@ -14,14 +14,14 @@ function create(files = {}) {
     const world = { files, answer: true, questions: [], errors: [], isBroken: false, writes: 0 };
     let sync = null;
     let pending = Promise.resolve();
-    world.store = createConfigStore({
+    world.store = configStoreCreate({
         defaults, onChange: (_store, change) => {
             if (change?.cards?.length) {
                 pending = Promise.all([pending, sync.save(change.cards)]);
             }
         },
     });
-    sync = createCardSettings({
+    sync = cardSettingsCreate({
         store: world.store,
         read: async (key) => key in files ? { name: key, value: files[key] } : null,
         write: async (key, text) => {
@@ -39,8 +39,8 @@ function create(files = {}) {
     });
     world.done = async () => { await pending; await new Promise(resolve => setTimeout(resolve)); };
     world.open = async (key) => {
-        world.store.setContext({ card: { key, name: key }, hasChat: true });
-        world.store.setScope('card');
+        world.store.contextSet({ card: { key, name: key }, hasChat: true });
+        world.store.scopeSet('card');
         await sync.check(key);
         await world.done();
     };
@@ -138,8 +138,8 @@ test('renamed, copied and broken files, and groups', async () => {
     const world = create({ 'a.png': '{"words":["z"]}', 'broken.png': '{"words":' });
     await world.open('a.png');
     world.files['b.png'] = world.files['c.png'] = world.files['a.png'];
-    world.store.copyCard('a.png', 'c.png');
-    world.store.moveCard('a.png', 'b.png');
+    world.store.cardCopy('a.png', 'c.png');
+    world.store.cardMove('a.png', 'b.png');
     await world.open('b.png');
     await world.open('c.png');
     await world.open('broken.png');

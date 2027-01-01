@@ -4,7 +4,7 @@ import { make } from './dom.js';
 const count = (number, name) => `${number.toLocaleString()} ${name}${number === 1 ? '' : 's'}`;
 
 /** `{ percent, short, text }`, or null without numbers */
-export function describeContext(context) {
+export function contextDescribe(context) {
     if (!context?.limit) {
         return null;
     }
@@ -22,8 +22,8 @@ export function describeContext(context) {
     };
 }
 
-export function createContextMeter(context, { isSmall = false } = {}) {
-    const info = describeContext(context);
+export function contextMeterCreate(context, { isSmall = false } = {}) {
+    const info = contextDescribe(context);
     if (!info) {
         return null;
     }

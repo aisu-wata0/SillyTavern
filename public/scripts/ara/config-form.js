@@ -1,11 +1,11 @@
 /** The settings as a form and as JSON, in the RPG panel. What they do is in `config-store.js` */
 import { Popup } from '../popup.js';
 import { copyText, download } from '../utils.js';
-import { button, icon, make, setDisabled, setPressed } from './dom.js';
+import { button, icon, make, disabledSet, pressedSet } from './dom.js';
 import { SECTIONS, UNUSED } from './config-fields.js';
-import { findProblems, getOverrides, getSetting, isSame, listSettings, mergeConfig, parseConfigText } from './config-store.js';
+import { problemsFind, overridesGet, settingGet, isSame, settingsGetAll, configMerge, configTextParse } from './config-store.js';
 
-function checkRegex(text) {
+function regexCheck(text) {
     try {
         new RegExp(text);
     } catch (error) {
@@ -50,7 +50,7 @@ const CONTROLS = {
             show: (value) => { input.value = value ?? ''; },
             read: () => {
                 if (regex) {
-                    checkRegex(input.value);
+                    regexCheck(input.value);
                 }
                 return input.value;
             },
@@ -108,7 +108,7 @@ const CONTROLS = {
                     return boxes.read();
                 }
                 if (regex) {
-                    getTexts().forEach(checkRegex);
+                    getTexts().forEach(regexCheck);
                 }
                 return getTexts();
             },
@@ -120,7 +120,7 @@ const CONTROLS = {
         const element = make('div', { className: 'ara-list' }, rows);
         /** The empty boxes don't count, they're new or were emptied */
         const getTexts = () => [...rows.querySelectorAll('textarea')].map(area => area.value).filter(text => text !== '');
-        const addRow = (text, after = null) => {
+        const rowAdd = (text, after = null) => {
             const area = textArea(text);
             const row = make('div', { className: 'ara-list-row' }, area, button('fa-xmark', '', 'Remove', () => {
                 row.remove();
@@ -130,7 +130,7 @@ const CONTROLS = {
             area.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
                     event.preventDefault();
-                    addRow('', row).focus();
+                    rowAdd('', row).focus();
                 }
             });
             if (after) {
@@ -140,11 +140,11 @@ const CONTROLS = {
             }
             return area;
         };
-        element.append(button('fa-plus', 'Add', 'Add another', () => addRow('').focus()));
+        element.append(button('fa-plus', 'Add', 'Add another', () => rowAdd('').focus()));
         const read = () => {
             const texts = getTexts();
             if (regex) {
-                texts.forEach(checkRegex);
+                texts.forEach(regexCheck);
             }
             return texts;
         };
@@ -154,7 +154,7 @@ const CONTROLS = {
             show: (value) => {
                 if (!isSame(getTexts(), value)) {
                     rows.replaceChildren();
-                    value.forEach(text => addRow(text));
+                    value.forEach(text => rowAdd(text));
                 }
             },
         };
@@ -197,14 +197,14 @@ function describe(value, { scale = 1, unit = '', options }) {
 const KNOWN = new Map(SECTIONS.flatMap(({ title, fields }) => Object.entries(fields).map(([name, field]) => [name, { ...field, section: title }])));
 const isUnused = (name) => UNUSED.some(unused => name === unused || name.startsWith(`${unused}.`));
 /** What a setting is called in messages */
-const getLabel = (path) => {
+const labelGet = (path) => {
     const field = KNOWN.get(path.join('.'));
     return field ? `${field.section}: ${field.label}` : path.join(' › ');
 };
 
 /** The settings that a card brings, as a list for the player. They can come from someone else, so they're only text */
-export const createSettingsList = (overrides) => make('ul', { className: 'ara-settings-list' }, ...listSettings(overrides).map(([path, value]) => make('li', {},
-    make('b', { textContent: getLabel(path) }), ': ', describe(value, KNOWN.get(path.join('.')) ?? {}))));
+export const settingsListCreate = (overrides) => make('ul', { className: 'ara-settings-list' }, ...settingsGetAll(overrides).map(([path, value]) => make('li', {},
+    make('b', { textContent: labelGet(path) }), ': ', describe(value, KNOWN.get(path.join('.')) ?? {}))));
 
 let lastId = 0;
 const ADVANCED_KEY = 'ARA_local.show_advanced';
@@ -213,13 +213,13 @@ const ADVANCED_KEY = 'ARA_local.show_advanced';
  * Shows the settings in `root`. `getOldText` gives the config as it was before only the changes were saved, if there was one.
  * @returns {{ update: (change: object?) => void }} `update` has to be called after each change of the store
  */
-export function createConfigForm(root, store, { getOldText = () => null } = {}) {
+export function configFormCreate(root, store, { getOldText = () => null } = {}) {
     /** @type {Map<string, object>} By path, as JSON */
     const rows = new Map();
     let onlyChanged = false;
     let statusTimeout = null;
 
-    const showStatus = (text) => {
+    const statusShow = (text) => {
         status.textContent = text;
         clearTimeout(statusTimeout);
         statusTimeout = setTimeout(() => { status.textContent = ''; }, 6000);
@@ -227,9 +227,9 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
 
     // # Form
 
-    function createRow(path, field) {
-        const label = getLabel(path);
-        const type = getType(field, getSetting(store.defaults, path) ?? getSetting(store.shown, path));
+    function rowCreate(path, field) {
+        const label = labelGet(path);
+        const type = getType(field, settingGet(store.defaults, path) ?? settingGet(store.shown, path));
         const error = make('small', { className: 'ara-error', attributes: { role: 'alert' } });
         const commit = () => {
             error.textContent = '';
@@ -238,11 +238,11 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
                 value = control.read();
             } catch (problem) {
                 error.textContent = problem.message;
-                showStatus(`Not saved: ${label}`);
+                statusShow(`Not saved: ${label}`);
                 return;
             }
             if (!store.set(path, value, label)) {
-                control.show(getSetting(store.shown, path));
+                control.show(settingGet(store.shown, path));
             }
         };
         const control = CONTROLS[type](field, commit);
@@ -273,7 +273,7 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
             /** If something was written here that isn't saved */
             isEdited: () => {
                 try {
-                    return !isSame(control.read(), getSetting(store.shown, path));
+                    return !isSame(control.read(), settingGet(store.shown, path));
                 } catch {
                     return true;
                 }
@@ -282,12 +282,12 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
                 const isOverridden = store.isOverridden(path);
                 element.classList.toggle('ara-changed', isOverridden);
                 reset.hidden = !isOverridden;
-                reset.title = `Back to what ${store.getSource(path)} has: ${describe(getSetting(store.inherited, path), field)}`;
-                const layer = store.getHidingLayer(path);
+                reset.title = `Back to what ${store.sourceGet(path)} has: ${describe(settingGet(store.inherited, path), field)}`;
+                const layer = store.layerGetHiding(path);
                 hidden.textContent = layer ? `Not used in the open chat, ${layer} has another value.` : '';
                 // Something wrong that is still being corrected stays, unless this setting is the one that changed
                 if (!error.textContent) {
-                    control.show(getSetting(store.shown, path));
+                    control.show(settingGet(store.shown, path));
                 }
             },
             clearError: () => { error.textContent = ''; },
@@ -296,7 +296,7 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         return row;
     }
 
-    function createSection({ title, icon: iconName, advanced = false }) {
+    function sectionCreate({ title, icon: iconName, advanced = false }) {
         const count = make('span', { className: 'ara-count' });
         const body = make('div', { className: 'ara-section-body' });
         const element = make('details', { className: 'ara-section' }, make('summary', {}, icon(iconName), make('span', { textContent: title }), count), body);
@@ -304,23 +304,23 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
     }
 
     const sections = SECTIONS.map((definition) => {
-        const section = createSection(definition);
-        section.rows = Object.entries(definition.fields).map(([name, field]) => createRow(name.split('.'), field));
+        const section = sectionCreate(definition);
+        section.rows = Object.entries(definition.fields).map(([name, field]) => rowCreate(name.split('.'), field));
         section.body.append(...section.rows.map(row => row.element));
         return section;
     });
-    const others = createSection({ title: 'Others', icon: 'fa-ellipsis', advanced: true });
+    const others = sectionCreate({ title: 'Others', icon: 'fa-ellipsis', advanced: true });
     sections.push(others);
 
     /** Settings that the form doesn't know, like the ones of a single model */
-    function updateOthers() {
-        const paths = listSettings(store.shown).map(([path]) => path)
+    function othersUpdate() {
+        const paths = settingsGetAll(store.shown).map(([path]) => path)
             .filter(path => !KNOWN.has(path.join('.')) && (!isUnused(path.join('.')) || store.isOverridden(path)));
         if (isSame(paths, others.rows.map(row => row.path))) {
             return;
         }
         others.rows.forEach(row => rows.delete(JSON.stringify(row.path)));
-        others.rows = paths.map(path => createRow(path, isUnused(path.join('.')) ? { help: 'Nothing uses it.' } : {}));
+        others.rows = paths.map(path => rowCreate(path, isUnused(path.join('.')) ? { help: 'Nothing uses it.' } : {}));
         others.body.replaceChildren(...others.rows.map(row => row.element));
     }
 
@@ -351,8 +351,8 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
     function filter() {
         const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
         const isFiltered = onlyChanged || words.length > 0;
-        setPressed(changedButton, onlyChanged);
-        setPressed(advancedButton, isAdvanced);
+        pressedSet(changedButton, onlyChanged);
+        pressedSet(advancedButton, isAdvanced);
         for (const section of sections) {
             const visible = section.rows.filter((row) => {
                 const isVisible = words.every(word => row.text.includes(word)) && (!onlyChanged || store.isOverridden(row.path)) && store.canSet(row.path);
@@ -395,23 +395,23 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
 
     let isComplete = false;
     let shownText = '';
-    const toText = (overrides) => JSON.stringify(isComplete ? mergeConfig(overrides, store.inherited) : overrides, null, 2);
-    const area = make('textarea', { className: 'text_pole ara-json', spellcheck: false, attributes: { 'aria-label': 'Settings as JSON' }, on: { input: () => updateInfo() } });
+    const toText = (overrides) => JSON.stringify(isComplete ? configMerge(overrides, store.inherited) : overrides, null, 2);
+    const area = make('textarea', { className: 'text_pole ara-json', spellcheck: false, attributes: { 'aria-label': 'Settings as JSON' }, on: { input: () => infoUpdate() } });
     const info = make('small', { className: 'ara-json-info', attributes: { 'aria-live': 'polite' } });
     const explanation = make('small', { className: 'ara-help' });
     const isTextEdited = () => area.value !== shownText;
 
     /** What is written, or why it can't be used */
     function readText() {
-        const config = parseConfigText(area.value);
-        const problems = findProblems(config, store.defaults);
+        const config = configTextParse(area.value);
+        const problems = problemsFind(config, store.defaults);
         if (problems.length) {
             throw new Error(problems.slice(0, 3).join('. '));
         }
         return config;
     }
 
-    function updateInfo() {
+    function infoUpdate() {
         let text = '';
         let isWrong = false;
         let isReady = false;
@@ -420,12 +420,12 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
             const changes = store.compare(config);
             isReady = changes.length > 0;
             if (isReady) {
-                const names = changes.slice(0, 4).map(getLabel).join(', ');
+                const names = changes.slice(0, 4).map(labelGet).join(', ');
                 text = `Applying it changes ${changes.length === 1 ? '1 setting' : `${changes.length} settings`}: ${names}${changes.length > 4 ? '…' : '.'}`;
             } else {
                 text = isTextEdited() ? 'It\'s the same as your settings.' : '';
             }
-            const missing = isComplete ? listSettings(store.defaults).filter(([path]) => getSetting(config, path) === undefined).length : 0;
+            const missing = isComplete ? settingsGetAll(store.defaults).filter(([path]) => settingGet(config, path) === undefined).length : 0;
             if (missing) {
                 text += ` ${missing === 1 ? '1 setting isn\'t' : `${missing} settings aren't`} in the text, so it goes back to what it was before these changes.`;
             }
@@ -435,30 +435,30 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         }
         info.textContent = text;
         info.classList.toggle('ara-error', isWrong);
-        setDisabled(applyButton, !isReady);
-        setDisabled(discardButton, !isTextEdited());
+        disabledSet(applyButton, !isReady);
+        disabledSet(discardButton, !isTextEdited());
     }
 
     function showText() {
         shownText = toText(store.overrides);
         area.value = shownText;
-        updateInfo();
+        infoUpdate();
     }
 
     /** What was written and not applied is kept, in the other form */
-    function setComplete(value) {
+    function completeSet(value) {
         let edited = null;
         if (isTextEdited()) {
             try {
-                edited = getOverrides(readText(), store.inherited);
+                edited = overridesGet(readText(), store.inherited);
             } catch {
-                updateInfo();
+                infoUpdate();
                 return;
             }
         }
         isComplete = value;
         for (const [element, isPressed] of [[overridesButton, !isComplete], [completeButton, isComplete]]) {
-            setPressed(element, isPressed);
+            pressedSet(element, isPressed);
         }
         explanation.textContent = isComplete
             ? 'All the settings, also the ones you didn\'t change. To keep a copy of everything, or to see what exists.'
@@ -466,12 +466,12 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         showText();
         if (edited) {
             area.value = toText(edited);
-            updateInfo();
+            infoUpdate();
         }
     }
 
-    const overridesButton = button('fa-pen', 'Overrides only', 'Only the settings that you changed', () => setComplete(false));
-    const completeButton = button('fa-list', 'Complete', 'All the settings', () => setComplete(true));
+    const overridesButton = button('fa-pen', 'Overrides only', 'Only the settings that you changed', () => completeSet(false));
+    const completeButton = button('fa-list', 'Complete', 'All the settings', () => completeSet(true));
     const applyButton = button('fa-check', 'Apply', 'Use these settings', () => {
         let config;
         try {
@@ -491,8 +491,8 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
                 fileInput.value = '';
                 if (file) {
                     area.value = await file.text();
-                    updateInfo();
-                    showStatus(`${file.name} was loaded. Nothing changes until you click Apply`);
+                    infoUpdate();
+                    statusShow(`${file.name} was loaded. Nothing changes until you click Apply`);
                 }
             },
         },
@@ -503,7 +503,7 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         make('div', { className: 'ara-toolbar' },
             button('fa-copy', 'Copy', 'Copy the text', async () => {
                 await copyText(area.value);
-                showStatus('Copied');
+                statusShow('Copied');
             }),
             button('fa-file-export', 'Export', 'Download the text as a file', () => download(area.value, `rpg-settings-${isComplete ? 'complete' : 'overrides'}.json`, 'application/json')),
             button('fa-file-import', 'Import', 'Load a file here, of either kind', () => fileInput.click()),
@@ -522,9 +522,9 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
     const viewButton = button('fa-code', 'JSON', 'Edit, import and export the settings as JSON', () => {
         form.hidden = !form.hidden;
         json.hidden = !form.hidden;
-        setPressed(viewButton, form.hidden);
+        pressedSet(viewButton, form.hidden);
     });
-    setPressed(viewButton, false);
+    pressedSet(viewButton, false);
 
     // # Scopes and profiles
 
@@ -536,9 +536,9 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
     const scopeButtons = Object.entries(SCOPE_TEXTS).map(([name, label]) => {
         const element = button('', label, '', () => {
             if (isTextEdited()) {
-                showStatus('Apply or discard the JSON first');
+                statusShow('Apply or discard the JSON first');
             } else {
-                store.setScope(name);
+                store.scopeSet(name);
             }
         });
         const count = make('span', { className: 'ara-count' });
@@ -549,48 +549,48 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
     const INHERIT = ' inherit';
     const profileSelect = make('select', {
         className: 'text_pole', attributes: { 'aria-label': 'Profile' }, on: {
-            change: () => store.setProfile(profileSelect.value === INHERIT ? undefined : profileSelect.value),
+            change: () => store.profileSet(profileSelect.value === INHERIT ? undefined : profileSelect.value),
         },
     });
-    const getProfileName = (id) => store.profiles.find(profile => profile.id === id)?.name;
-    const askName = async (title, value = '') => {
+    const profileGetName = (id) => store.profiles.find(profile => profile.id === id)?.name;
+    const nameAsk = async (title, value = '') => {
         const name = (await Popup.show.input(title, 'For example: Long story', value))?.trim();
         if (name && store.profiles.some(profile => profile.name === name && name !== value)) {
-            showStatus('There\'s already a profile with this name');
+            statusShow('There\'s already a profile with this name');
             return null;
         }
         return name || null;
     };
-    const addProfile = async (isCopy) => {
-        const name = await askName(isCopy ? 'Name of the copy' : 'Name of the new profile');
+    const profileAdd = async (isCopy) => {
+        const name = await nameAsk(isCopy ? 'Name of the copy' : 'Name of the new profile');
         if (name) {
-            store.addProfile(name, isCopy);
+            store.profileAdd(name, isCopy);
         }
     };
     const renameButton = button('fa-pencil', '', 'Rename this profile', async () => {
         const id = store.profile;
-        const name = await askName('New name of the profile', getProfileName(id));
+        const name = await nameAsk('New name of the profile', profileGetName(id));
         if (name) {
-            store.renameProfile(id, name);
+            store.profileRename(id, name);
         }
     });
-    const deleteButton = button('fa-trash-can', '', 'Delete this profile. It can be undone', () => store.deleteProfile(store.profile));
+    const deleteButton = button('fa-trash-can', '', 'Delete this profile. It can be undone', () => store.profileDelete(store.profile));
     const scopes = make('div', { className: 'ara-scopes' },
         make('div', { className: 'ara-toolbar ara-scope-buttons', attributes: { role: 'group', 'aria-label': 'Where these settings are used' } }, ...scopeButtons.map(({ element }) => element)),
         make('div', { className: 'ara-toolbar' },
             make('span', { textContent: 'Profile' }), profileSelect,
-            button('fa-plus', '', 'New profile. It starts with the settings of the Default one', () => addProfile(false)),
-            button('fa-clone', '', 'New profile, as a copy of this one', () => addProfile(true)),
+            button('fa-plus', '', 'New profile. It starts with the settings of the Default one', () => profileAdd(false)),
+            button('fa-clone', '', 'New profile, as a copy of this one', () => profileAdd(true)),
             renameButton, deleteButton),
         scopeHelp);
 
-    function updateScopes() {
+    function scopesUpdate() {
         const { scope, context } = store;
         for (const { name, element, count } of scopeButtons) {
             const canUse = store.canUse(name);
-            const total = canUse && name !== 'all' ? store.countOverrides(name) : 0;
-            setPressed(element, name === scope);
-            setDisabled(element, !canUse);
+            const total = canUse && name !== 'all' ? store.overridesCount(name) : 0;
+            pressedSet(element, name === scope);
+            disabledSet(element, !canUse);
             element.title = canUse ? '' : 'Open a chat first';
             count.textContent = total ? String(total) : '';
         }
@@ -601,7 +601,7 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         ];
         profileSelect.replaceChildren(...options.map(([value, textContent]) => make('option', { value, textContent })));
         profileSelect.value = store.profile ?? INHERIT;
-        const name = getProfileName(store.profile);
+        const name = profileGetName(store.profile);
         renameButton.hidden = !name;
         deleteButton.hidden = !name;
         scopeHelp.textContent = {
@@ -648,8 +648,8 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         const hadFocus = root.contains(document.activeElement);
         // Before, or a JSON that is being written would look like the settings
         const wasTextEdited = isTextEdited();
-        updateOthers();
-        updateScopes();
+        othersUpdate();
+        scopesUpdate();
         if (change?.type !== 'change') {
             // An undo goes over what was wrong in that setting
             rows.get(JSON.stringify(change?.path))?.clearError();
@@ -663,22 +663,22 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
             section.count.textContent = count ? String(count) : '';
             section.count.title = count ? `${count} changed` : '';
         }
-        const total = listSettings(store.overrides).length;
+        const total = settingsGetAll(store.overrides).length;
         changedCount.textContent = `Changed (${total})`;
-        setDisabled(undoButton, !store.undoLabel);
+        disabledSet(undoButton, !store.undoLabel);
         undoButton.title = store.undoLabel ? `Undo: ${store.undoLabel} (Ctrl+Z)` : 'Nothing to undo';
-        setDisabled(redoButton, !store.redoLabel);
+        disabledSet(redoButton, !store.redoLabel);
         redoButton.title = store.redoLabel ? `Redo: ${store.redoLabel} (Ctrl+Y)` : 'Nothing to redo';
-        setDisabled(resetAllButton, total === 0);
+        disabledSet(resetAllButton, total === 0);
         filter();
         if (wasTextEdited && !isOtherScope) {
             shownText = toText(store.overrides);
-            updateInfo();
+            infoUpdate();
         } else {
             showText();
         }
         if (change) {
-            showStatus(`${{ undo: 'Undone', redo: 'Done again' }[change.type] ?? 'Saved'}: ${change.label}`);
+            statusShow(`${{ undo: 'Undone', redo: 'Done again' }[change.type] ?? 'Saved'}: ${change.label}`);
             if (change.type !== 'change' && change.path) {
                 reveal(change.path);
             }
@@ -688,8 +688,8 @@ export function createConfigForm(root, store, { getOldText = () => null } = {}) 
         }
     }
 
-    setPressed(changedButton, false);
-    setComplete(false);
+    pressedSet(changedButton, false);
+    completeSet(false);
     update();
     return { update };
 }

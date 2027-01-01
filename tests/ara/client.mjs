@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import config_default from '../../public/scripts/ara/config-default.js';
-import { hashSetting, listSettings, toSavedText } from '../../public/scripts/ara/config-store.js';
+import { settingGetHash, settingsGetAll, toSavedText } from '../../public/scripts/ara/config-store.js';
 import { eventTypes, eventsCreate, localStorageCreate, pageLoad } from './page.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -55,7 +55,7 @@ test('the config comes from the settings, or from the copy in the browser, or is
         const config = await pageLoad('player-config.js', {
             'ara/config-default.js': { default: { a: 1, url: 'of the file', ui: {} } },
             'ara/sheet-view.js': {}, 'ara/result-blocks.js': {}, 'ara/panel.js': {},
-            'ara/config-old-defaults.js': { default: { a: [hashSetting(0)] } },
+            'ara/config-old-defaults.js': { default: { a: [settingGetHash(0)] } },
         });
         config.configLoad(text);
         return config.configGetForServer();
@@ -77,7 +77,7 @@ test('the config comes from the settings, or from the copy in the browser, or is
 });
 
 test('the regexes of the default config work', () => {
-    const regexes = listSettings(config_default).filter(([path]) => /regex$/i.test(path.at(-1))).flatMap(([, value]) => value);
+    const regexes = settingsGetAll(config_default).filter(([path]) => /regex$/i.test(path.at(-1))).flatMap(([, value]) => value);
     assert.ok(regexes.length >= 3);
     const matches = (example) => regexes.some(regex => example.match(new RegExp(regex))?.[0] === example);
     for (const example of ['[a note]', '(OOC: hello)', '<instruct>be brief</instruct>']) {
@@ -108,7 +108,7 @@ async function loginOpen({ hash = '', values = {}, user = { id: 7, global_name: 
         history: { state: null, replaceState: (_state, _title, url) => { seen.address = url; } },
     };
     globalThis.fetch = async () => user ? { ok: true, status: 200, json: async () => user } : { ok: false, status: 401, json: async () => ({ message: '401: Unauthorized' }) };
-    const login = await pageLoad('login.js', { 'ara/panel.js': { ARA_showLogin: (state) => seen.shown.push(state) } });
+    const login = await pageLoad('login.js', { 'ara/panel.js': { panelShowLogin: (state) => seen.shown.push(state) } });
     await login.loginInit();
     return { ...seen, ...login, values };
 }

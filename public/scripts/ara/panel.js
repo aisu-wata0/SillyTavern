@@ -18,14 +18,14 @@ let getServerUrl = () => '';
 let lastCheck = 0;
 
 /** The login goes back to this page. Discord only accepts the addresses that are in the settings of its app */
-export function ARA_getLoginUrl({ protocol, hostname, port } = window.location) {
+export function loginGetUrl({ protocol, hostname, port } = window.location) {
     // It's the same computer, and only "localhost" is in the settings of the app
     const host = ['127.0.0.1', '[::1]'].includes(hostname) ? 'localhost' : hostname;
     const address = `${protocol}//${host}${port ? `:${port}` : ''}`;
     return `https://discord.com/oauth2/authorize?client_id=1103136093001502780&redirect_uri=${encodeURIComponent(address)}&response_type=token&scope=identify`;
 }
 
-function getLoginText() {
+function loginGetText() {
     if (!state.isLoggedIn) {
         return state.isExpired ? 'The login expired.' : 'You aren\'t logged in. The game server needs to know that you\'re a member of its Discord server.';
     }
@@ -33,11 +33,11 @@ function getLoginText() {
     return `Logged in${state.name ? ` as ${state.name}` : ''}${Number.isNaN(date.getTime()) ? '' : ` until ${date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`}.`;
 }
 
-const loginLink = (text) => make('a', { className: 'menu_button ara-button', href: ARA_getLoginUrl(), textContent: text });
-const checkButton = () => button('fa-rotate', 'Check again', 'Ask the game server if it\'s online', () => ARA_checkServer(getServerUrl()));
+const loginLink = (text) => make('a', { className: 'menu_button ara-button', href: loginGetUrl(), textContent: text });
+const checkButton = () => button('fa-rotate', 'Check again', 'Ask the game server if it\'s online', () => serverCheck(getServerUrl()));
 
 /** The steps that are missing, in the place of the sheet. With a sheet, only what stops it from changing */
-function showStart() {
+function startShow() {
     const turnOn = () => {
         const input = find('#absoluteRPGAdventure');
         input.checked = true;
@@ -67,15 +67,15 @@ function show() {
     const login = find('#ARAauthURI');
     login.hidden = state.isLoggedIn;
     login.textContent = state.isExpired ? 'Log in again' : 'Log in with Discord';
-    login.href = ARA_getLoginUrl();
+    login.href = loginGetUrl();
     const server = find('#ARA-server');
     server.dataset.state = state.server;
     find('#ARA-server-text').textContent = { offline: 'Offline', checking: 'Checking…' }[state.server] ?? ((state.isLoggedIn && state.name) || (state.server === 'online' ? 'Online' : 'Server'));
     find('#ARA-details').replaceChildren(
-        make('div', {}, make('span', { textContent: getLoginText() }), loginLink(state.isLoggedIn ? 'Log in again' : 'Log in')),
+        make('div', {}, make('span', { textContent: loginGetText() }), loginLink(state.isLoggedIn ? 'Log in again' : 'Log in')),
         make('div', {}, make('span', { textContent: `${SERVER_TEXTS[state.server]}${state.serverDetails}` }), state.server === 'checking' ? null : checkButton()),
         make('small', { className: 'ara-help', textContent: 'When the switch is on, your messages go through the game server before the AI gets them. It adds the sheet to them, and reads the results of each reply.' }));
-    showStart();
+    startShow();
 }
 
 const update = (changes) => {
@@ -84,38 +84,38 @@ const update = (changes) => {
 };
 
 /** Shows if the game server answers. It only asks for `/health`, which has nothing of the player */
-export async function ARA_checkServer(url) {
+export async function serverCheck(url) {
     if (!find('#ARA-server')) {
         return;
     }
     const check = ++lastCheck;
-    const showServer = (server, serverDetails = '') => {
+    const serverShow = (server, serverDetails = '') => {
         // Another check might have started, for another address
         if (check === lastCheck) {
             update({ server, serverDetails });
         }
     };
-    showServer('checking');
+    serverShow('checking');
     const start = performance.now();
     try {
         // Without the header, ngrok answers with a warning page even when the server is off
         const response = await fetch(`${url}/health`, { headers: { 'ngrok-skip-browser-warning': 'true' }, signal: AbortSignal.timeout(SERVER_TIMEOUT_MS) });
-        showServer(response.ok ? 'online' : 'offline', response.ok ? ` (${Math.round(performance.now() - start)} ms).` : ` (${response.status}).`);
+        serverShow(response.ok ? 'online' : 'offline', response.ok ? ` (${Math.round(performance.now() - start)} ms).` : ` (${response.status}).`);
     } catch {
-        showServer('offline', '.');
+        serverShow('offline', '.');
     }
 }
 
 /** Shows who is logged in and until when, or the button to log in */
-export const ARA_showLogin = ({ isLoggedIn, name = null, expiresAt = null, isExpired = false }) => update({ isLoggedIn, name, expiresAt, isExpired });
+export const panelShowLogin = ({ isLoggedIn, name = null, expiresAt = null, isExpired = false }) => update({ isLoggedIn, name, expiresAt, isExpired });
 
 /** If this chat has a sheet, or the steps to have one are shown */
-export const ARA_showHasSheet = (hasSheet) => update({ hasSheet });
+export const panelShowHasSheet = (hasSheet) => update({ hasSheet });
 
 /** Position of each tab, they're hidden while another is open */
 const positions = {};
 
-function selectTab(name) {
+function tabSelect(name) {
     for (const tab of document.querySelectorAll('#ara-panel [role="tab"]')) {
         const isSelected = tab.dataset.tab === name;
         const content = find(`#ARA-tab-${tab.dataset.tab}`);
@@ -132,18 +132,18 @@ function selectTab(name) {
 }
 
 /** Opens the panel in one of its tabs */
-export function ARA_openTab(name) {
+export function panelOpenTab(name) {
     if (!find('#ara-panel').classList.contains('openDrawer')) {
         find('#AraDrawerIcon').click();
     }
     find(`#ara-panel [role="tab"][data-tab="${name}"]`).click();
 }
 
-export function ARA_initPanel(options) {
+export function panelInit(options) {
     getServerUrl = options.getServerUrl;
     const tabs = [...document.querySelectorAll('#ara-panel [role="tab"]')];
     const open = (tab) => {
-        selectTab(tab.dataset.tab);
+        tabSelect(tab.dataset.tab);
         accountStorage.setItem('ARATab', tab.dataset.tab);
     };
     tabs.forEach((tab, i) => {
@@ -164,7 +164,7 @@ export function ARA_initPanel(options) {
         details.hidden = !details.hidden;
         currentTarget.setAttribute('aria-expanded', String(!details.hidden));
         if (!details.hidden && state.server !== 'online') {
-            ARA_checkServer(getServerUrl());
+            serverCheck(getServerUrl());
         }
     });
 
@@ -172,7 +172,7 @@ export function ARA_initPanel(options) {
     find('#absoluteRPGAdventure').addEventListener('input', () => {
         update({ isOn: isOn() });
         if (isOn()) {
-            ARA_checkServer(getServerUrl());
+            serverCheck(getServerUrl());
         }
     });
 
@@ -185,11 +185,11 @@ export function ARA_initPanel(options) {
             // The storage of the account is only ready after the settings of SillyTavern
             isPrepared = true;
             const saved = tabs.find(tab => tab.dataset.tab === accountStorage.getItem('ARATab'));
-            selectTab((saved ?? tabs[0]).dataset.tab);
+            tabSelect((saved ?? tabs[0]).dataset.tab);
         }
         update({ isOn: isOn() });
         if (isOn()) {
-            ARA_checkServer(getServerUrl());
+            serverCheck(getServerUrl());
         }
     };
     new MutationObserver(onOpen).observe(find('#ara-panel'), { attributeFilter: ['class'] });

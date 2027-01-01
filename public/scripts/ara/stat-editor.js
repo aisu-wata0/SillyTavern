@@ -2,7 +2,7 @@
  * Corrects stats by hand. The sheet is always made from the replies, so the game server writes a line of results in the last one, like
  * "Gold = 40". It checks that only what was asked for changes.
  */
-import { button, make, setDisabled, setPressed } from './dom.js';
+import { button, make, disabledSet, pressedSet } from './dom.js';
 
 /**
  * @param {object} options
@@ -10,7 +10,7 @@ import { button, make, setDisabled, setPressed } from './dom.js';
  * @param {(body: object) => Promise<object>} options.request Asks the game server
  * @param {(reply: object, text: string, game: object?) => Promise<void>} options.saveReply Changes the message. It fails if it isn't the same anymore
  */
-export function createStatEditor({ getGame, getReply, request, saveReply }) {
+export function statEditorCreate({ getGame, getReply, request, saveReply }) {
     const element = make('div', { className: 'ara-tool' });
     const message = make('div', { className: 'ara-tool-message', attributes: { role: 'status' } });
     const fields = make('div', { className: 'ara-stats' });
@@ -31,9 +31,9 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
         message.textContent = text;
         message.classList.toggle('ara-error', isError);
     };
-    const setBusy = (value) => {
+    const busySet = (value) => {
         isBusy = value;
-        setDisabled(saveButton, isBusy || inputs.every(({ isChanged }) => !isChanged()));
+        disabledSet(saveButton, isBusy || inputs.every(({ isChanged }) => !isChanged()));
         undoButton.hidden = !previous;
     };
 
@@ -42,16 +42,16 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             save();
         }
     };
-    const createInput = (type, value, name, options = {}) => make('input', {
+    const inputCreate = (type, value, name, options = {}) => make('input', {
         type, value, className: 'text_pole', ...options,
-        attributes: { 'aria-label': name }, on: { input: () => setBusy(false), keydown: onEnter },
+        attributes: { 'aria-label': name }, on: { input: () => busySet(false), keydown: onEnter },
     });
 
     /** What the player writes for each kind of stat: `{ elements, isChanged, isValid, read, className }` */
     const KINDS = {
         number: ({ label, value, max }) => {
-            const input = createInput('number', value, label, { step: 'any' });
-            const maxInput = max === undefined ? null : createInput('number', max, `${label}, maximum`, { step: 'any' });
+            const input = inputCreate('number', value, label, { step: 'any' });
+            const maxInput = max === undefined ? null : inputCreate('number', max, `${label}, maximum`, { step: 'any' });
             return {
                 elements: [input, maxInput && '/', maxInput],
                 isChanged: () => input.valueAsNumber !== value || (maxInput !== null && maxInput.valueAsNumber !== max),
@@ -60,7 +60,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             };
         },
         text: ({ label, value }) => {
-            const input = createInput('text', value, label);
+            const input = inputCreate('text', value, label);
             return {
                 className: 'ara-stat-text',
                 elements: [input],
@@ -73,7 +73,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
         list: ({ label, value }) => {
             const area = make('textarea', {
                 className: 'text_pole', rows: Math.min(8, Math.max(2, value.length + 1)), value: value.join('\n'), title: 'One in each line',
-                attributes: { 'aria-label': `${label}, one in each line` }, on: { input: () => setBusy(false) },
+                attributes: { 'aria-label': `${label}, one in each line` }, on: { input: () => busySet(false) },
             });
             const getTexts = () => area.value.split('\n').filter(text => text.trim());
             const before = JSON.stringify(getTexts());
@@ -86,7 +86,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             };
         },
         step: ({ label }) => {
-            const input = createInput('text', '', `New step of ${label}`, { placeholder: 'Add a step' });
+            const input = inputCreate('text', '', `New step of ${label}`, { placeholder: 'Add a step' });
             return {
                 className: 'ara-stat-step',
                 elements: [input],
@@ -99,17 +99,17 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             let isComplete = false;
             const toggle = button('fa-check', 'Complete', `Complete ${label}`, () => {
                 isComplete = !isComplete;
-                setPressed(toggle, isComplete);
-                setBusy(false);
+                pressedSet(toggle, isComplete);
+                busySet(false);
             });
-            setPressed(toggle, false);
+            pressedSet(toggle, false);
             return { elements: [toggle], isChanged: () => isComplete, isValid: () => true, read: () => ({ value: true }) };
         },
     };
     KINDS.number_max = KINDS.number;
 
     /** The rows of these stats. What is of the same quest goes together: its name, progress and button, and then the new step */
-    function createRows(stats) {
+    function rowsCreate(stats) {
         const rows = [];
         const quests = new Map();
         for (const stat of stats) {
@@ -142,16 +142,16 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
         return rows;
     }
 
-    function showStats({ stats = [], statsNotEditable = [] }) {
+    function statsShow({ stats = [], statsNotEditable = [] }) {
         inputs = [];
         const groups = Map.groupBy ? Map.groupBy(stats, ({ group }) => group ?? '') : stats.reduce((map, stat) => map.set(stat.group ?? '', [...(map.get(stat.group ?? '') ?? []), stat]), new Map());
-        fields.replaceChildren(...[...groups].flatMap(([group, list]) => [group && make('h4', { textContent: group }), ...createRows(list)]).filter(Boolean));
+        fields.replaceChildren(...[...groups].flatMap(([group, list]) => [group && make('h4', { textContent: group }), ...rowsCreate(list)]).filter(Boolean));
         others.hidden = statsNotEditable.length === 0;
         others.replaceChildren(make('summary', { textContent: `Can't be corrected here (${statsNotEditable.length})` }), make('ul', {}, ...statsNotEditable.map(({ label, reason }) => make('li', {}, make('b', { textContent: label }), `: ${reason}`))));
         if (stats.length === 0) {
             say('This card has no stats that can be corrected here. You can edit the results of the reply.');
         }
-        setBusy(false);
+        busySet(false);
     }
 
     /** `keepMessage` after a correction, its result is there */
@@ -163,7 +163,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             others.hidden = true;
             inputs = [];
             previous = null;
-            setBusy(true);
+            busySet(true);
         }
         reply = getReply();
         if (!reply || !getGame()) {
@@ -176,7 +176,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
                 if (!keepMessage) {
                     say('');
                 }
-                showStats(answer);
+                statsShow(answer);
             }
         } catch (error) {
             if (id === lastOpen) {
@@ -198,7 +198,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             return;
         }
         const id = ++lastOpen;
-        setBusy(true);
+        busySet(true);
         say('Writing it…');
         try {
             const game = getGame();
@@ -209,12 +209,12 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             await saveReply(reply, answer.reply, answer.game);
             previous = { text: reply.text, game };
             reply = { ...reply, text: answer.reply };
-            showStats(answer);
+            statsShow(answer);
             say(answer.lines.length ? `Written in the last reply: ${answer.lines.join(', ')}` : 'It already had these values.');
         } catch (error) {
             inputs.find(input => input.id === error.id)?.row.classList.add('ara-stat-wrong');
             say(error.message, true);
-            setBusy(false);
+            busySet(false);
         }
     }
 
@@ -222,7 +222,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
         if (isBusy || !previous) {
             return;
         }
-        setBusy(true);
+        busySet(true);
         try {
             await saveReply(reply, previous.text, previous.game);
             previous = null;
@@ -230,7 +230,7 @@ export function createStatEditor({ getGame, getReply, request, saveReply }) {
             await open({ keepMessage: true });
         } catch (error) {
             say(error.message, true);
-            setBusy(false);
+            busySet(false);
         }
     }
 

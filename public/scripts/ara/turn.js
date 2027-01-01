@@ -20,7 +20,7 @@ import { continuedGet, joinGet, prefillFind, promptComplete, reasoningJoin, repl
 import { configGet, rpgIsOn } from './player-config.js';
 import { privateFieldsRestore, privateFieldsTake } from './private-fields.js';
 import { serverRequest } from './server.js';
-import { updateSheet } from './sheet-view.js';
+import { sheetUpdate } from './sheet-view.js';
 import { summariesUpdate, summariesWait, summaryMakeAhead, summaryMakeForPrompt } from './summaries.js';
 
 /** These aren't a reply of the story: background requests, and the player's own message */
@@ -30,7 +30,7 @@ const REPAIRS_SHOWN_MAX = 5;
 
 /** What an answer of the game server has for the panel */
 function gameShow(game) {
-    updateSheet(game);
+    sheetUpdate(game);
     summariesUpdate(game);
 }
 

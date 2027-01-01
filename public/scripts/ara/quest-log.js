@@ -1,8 +1,8 @@
 /** The quest log: the open quests with their news, and the complete ones */
 import { make } from './dom.js';
-import { getQuests } from './sheet-data.js';
+import { questsGet } from './sheet-data.js';
 
-function createQuest({ name, description, progress, comments, completion, isNew, isChanged, isOld }) {
+function questCreate({ name, description, progress, comments, completion, isNew, isChanged, isOld }) {
     const badge = isNew ? 'New' : isChanged ? 'News' : isOld ? 'Old' : '';
     return make('details', { className: `ara-quest${isOld ? ' ara-quest-old' : ''}`, open: isNew || isChanged },
         make('summary', {},
@@ -15,11 +15,11 @@ function createQuest({ name, description, progress, comments, completion, isNew,
         !description && !comments.length && !completion && make('p', { className: 'ara-help', textContent: 'The story didn\'t say more about it.' }));
 }
 
-export function createQuestLog({ getGame }) {
+export function questLogCreate({ getGame }) {
     const element = make('div', { className: 'ara-tool' });
     const open = () => {
-        const { open: received, complete } = getQuests(getGame()?.sheet);
-        const list = (title, quests, empty) => [make('h4', { textContent: `${title} (${quests.length})` }), ...(quests.length ? quests.map(createQuest) : [make('small', { className: 'ara-help', textContent: empty })])];
+        const { open: received, complete } = questsGet(getGame()?.sheet);
+        const list = (title, quests, empty) => [make('h4', { textContent: `${title} (${quests.length})` }), ...(quests.length ? quests.map(questCreate) : [make('small', { className: 'ara-help', textContent: empty })])];
         element.replaceChildren(...list('Open', received, 'No open quests.'), ...list('Complete', complete, 'None yet.'));
     };
     return { element, open, close: () => { } };

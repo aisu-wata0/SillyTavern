@@ -16,7 +16,7 @@ const GOOD = /\b(?:quest|mission|challenge)s?\b.*\b(?:complete|completed|finishe
 const NEWS = /\b(?:quest|mission|challenge)s?\b.*\b(?:received|progress|started|new|available)\b/i;
 
 /** Each line as `{ tone, parts: [{ type, text }] }`. All the texts together are the line again */
-export function readLines(text) {
+export function linesRead(text) {
     return text.split('\n').map((line) => {
         const parts = [];
         const add = (type, part) => part && parts.push({ type, text: part });
@@ -56,7 +56,7 @@ function decorate(element) {
     if (!element.closest('.mes:not([is_user="true"]) .mes_text') || !isEnabled() || !isResult(text, languages.get(element))) {
         return;
     }
-    element.replaceChildren(...readLines(text).flatMap(({ tone, parts }, i) => {
+    element.replaceChildren(...linesRead(text).flatMap(({ tone, parts }, i) => {
         const line = document.createElement('span');
         line.className = `ara-line ${tone && `ara-line-${tone}`}`.trim();
         line.append(...parts.map(({ type, text: content }) => {
@@ -74,7 +74,7 @@ function decorate(element) {
 }
 
 /** The colors of the messages that are already shown, after the setting changes */
-export function updateResultBlocks() {
+export function resultBlocksUpdate() {
     for (const element of document.querySelectorAll('#chat .mes_text pre code')) {
         if (element.classList.contains('ara-results') === isEnabled()) {
             continue;
@@ -91,7 +91,7 @@ export function updateResultBlocks() {
     }
 }
 
-export function initResultBlocks(options) {
+export function resultBlocksInit(options) {
     isEnabled = options.isEnabled;
     hljs.addPlugin({
         'before:highlightElement': ({ el }) => {

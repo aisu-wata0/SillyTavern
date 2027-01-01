@@ -23,13 +23,13 @@ export function button(iconName, text, title, onclick, className = '') {
 }
 
 /** A button that stays pressed, like a switch */
-export function setPressed(element, isPressed) {
+export function pressedSet(element, isPressed) {
     element.setAttribute('aria-pressed', String(isPressed));
     element.classList.toggle('ara-pressed', isPressed);
 }
 
 /** A button that can't be used now stays focused, or else Ctrl+Z would stop working after the last undo */
-export function setDisabled(element, isDisabled) {
+export function disabledSet(element, isDisabled) {
     element.setAttribute('aria-disabled', String(isDisabled));
     element.classList.toggle('ara-disabled', isDisabled);
 }

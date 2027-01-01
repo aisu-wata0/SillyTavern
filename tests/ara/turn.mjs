@@ -128,7 +128,7 @@ async function run({
         'utils.js': { download: (text, name) => seen.downloads.push({ name, file: JSON.parse(text) }) },
         'ara/login.js': { loginRequire: () => ({ id: '42' }), loginGet: () => ({ id: '42', accessToken: 'token-of-discord' }) },
         'ara/player-config.js': { rpgIsOn: () => enabled, configGet: () => config, configGetForServer: () => ({}) },
-        'ara/sheet-view.js': { updateSheet: (game) => seen.shown.push(game) },
+        'ara/sheet-view.js': { sheetUpdate: (game) => seen.shown.push(game) },
         'ara/summaries.js': { summariesUpdate() { }, summariesWait: async () => { }, summaryMakeAhead: () => { seen.summaries += 1; }, summaryMakeForPrompt: async () => assert.fail(), ...page.summaries },
         ...page.fakes,
     };
