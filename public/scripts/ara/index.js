@@ -1,5 +1,6 @@
 /** The client of the Absolute RPG Adventure game server. This is what SillyTavern uses of it, with `turnStart` of `turn.js` */
 import { hljs } from '../../lib.js';
+import { aliceHit, aliceUpdate } from './alice.js';
 import { captureDownload, captureInit } from './capture.js';
 import { choicesInit } from './choices.js';
 import { logError } from './log.js';
@@ -20,6 +21,8 @@ import { votingInit } from './voting.js';
 import { getCurrentChatId } from '../../script.js';
 
 export { cardImported, configGetSaved } from './player-config.js';
+/** SillyTavern showed a notice of toastr, of this type */
+export const toastShown = (type) => aliceHit(type);
 
 let isReady = false;
 
@@ -34,7 +37,7 @@ function init() {
         sheet: { text: 'Open the sheet', iconName: 'fa-scroll', isOfChat: true, run: () => panelOpenTab('sheet') },
         summary: { text: 'Open the summary', iconName: 'fa-book', isOfChat: true, run: () => panelOpenTab('summary') },
         capture: { text: 'Save for debugging', iconName: 'fa-bug', isOfChat: true, run: ({ started }) => captureDownload(started) },
-    });
+    }, { onAdd: aliceHit });
     historyInit({ buttonsCreate: noticeButtonsCreate });
     resultBlocksInit({ isEnabled: () => rpgIsOn() && configGet().ui.resultsDecorate });
     resultsViewInit({ designGet: resultsDesignGet });
@@ -58,8 +61,10 @@ function init() {
     document.querySelector('#absoluteRPGAdventure').addEventListener('input', () => setTimeout(() => {
         sheetSettingsUpdate();
         cardCheckOpen();
+        aliceUpdate(rpgIsOn());
     }));
     loginInit();
+    aliceUpdate(rpgIsOn());
 }
 
 /** When SillyTavern loaded its settings, before it opens a chat. A problem here can't stop SillyTavern */

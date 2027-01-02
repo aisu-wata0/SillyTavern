@@ -18,6 +18,8 @@ const TIMES_MS = { success: 4000, info: 4000, warning: 10000, error: Infinity };
 let actions = {};
 /** The ones over the page, by key: `{ $toast, lines, timer }`. `lines` is a Map of `{ id, type, text, count, actions, timeOut, chat_id, started }` by slot */
 const shown = new Map();
+/** See `noticesInit` */
+let lineOnAdd = () => { };
 /** Changes with each message of the player, the notices of an older reply aren't mixed with the new ones */
 let reply = 0;
 
@@ -112,6 +114,9 @@ export function noticeShow(type, text, { slot, key = `${type} ${text}`, actions:
         return;
     }
     const toastKey = slot ? `reply ${reply}` : key;
+    if (shown.has(toastKey)) {
+        lineOnAdd(type);
+    }
     const notice = shown.get(toastKey) ?? { $toast: toastCreate(toastKey, type), lines: new Map(), timer: null };
     shown.set(toastKey, notice);
     const before = notice.lines.get(slot);
@@ -127,6 +132,8 @@ export const noticeClose = (key) => close(key);
 /** The player sent a message: what comes now is about another reply */
 export const noticesReplyStart = () => { reply += 1; };
 
-export function noticesInit(ofPlayer) {
+/** `onAdd` is called with the type of what is added to a notice that is already shown. SillyTavern tells about the new ones */
+export function noticesInit(ofPlayer, { onAdd = () => { } } = {}) {
     actions = ofPlayer;
+    lineOnAdd = onAdd;
 }

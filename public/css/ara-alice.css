@@ -1,0 +1,23 @@
+/* Alice, in the space on the left of the chat. The panels of SillyTavern open over her */
+#ara-alice {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    width: calc((100dvw - var(--sheldWidth)) / 2);
+    height: calc(100dvh - var(--topBarBlockSize));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s;
+}
+
+#ara-alice.ara-alice-ready {
+    opacity: 1;
+}
+
+/* The chat uses all the width */
+@media screen and (max-width: 1000px) {
+    #ara-alice {
+        display: none;
+    }
+}

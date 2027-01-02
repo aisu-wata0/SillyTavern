@@ -35,7 +35,7 @@ test('the events that the RPG waits for exist', () => {
 test('the parts of the RPG in the official files are there, once', () => {
     const parts = {
         'script.js': [
-            'rpgLoad(settings);', 'AbsoluteRPGAdventure: configGetSaved(),', 'cardImported(avatarFileName);', 'export let generation_started',
+            'rpgLoad(settings);', 'AbsoluteRPGAdventure: configGetSaved(),', 'cardImported(avatarFileName);', 'toastShown(args.map.type);', 'export let generation_started',
             // "Continue", with streaming and without it
             'this.continueMessage = joinContinued(continueStart, continued);', '(streamingProcessor?.continueMessage ?? continue_mag) + getMessage',
             'continue_mag = joinContinued(continue_mag, data.continued);',

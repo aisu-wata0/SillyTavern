@@ -114,7 +114,7 @@ import {
     isCustomConnectionTransition,
     deferSettingsSaveForCustomConnection,
 } from './scripts/openai.js';
-import { cardImported, configGetSaved, rpgLoad } from './scripts/ara/index.js';
+import { cardImported, configGetSaved, rpgLoad, toastShown } from './scripts/ara/index.js';
 
 import {
     generateNovelWithStreaming,
@@ -382,6 +382,7 @@ toastr.subscribe(function (args) {
     if (args.state !== 'visible') {
         return;
     }
+    toastShown(args.map.type);
 
     const $container = toastr.getContainer(args.options, false);
     if (!$container || !$container.length) {
