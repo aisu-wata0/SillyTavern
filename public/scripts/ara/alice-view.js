@@ -10,14 +10,16 @@ const FPS_IDLE = 30;
 const FPS_LIVELY = 60;
 /** In degrees. A small one makes her look less deformed */
 const CAMERA_ANGLE = 18;
-/** What the canvas shows, in meters: her whole body, and space for the arms and the hair */
+/** How big she is, from the biggest that fits, which is 1 */
+const SIZE = 0.5;
+/** What the canvas has to show with that one, in meters: her whole body, and space for the arms and the hair */
 const WIDTH = 0.82;
 const SPACE_TOP = 0.06;
 const TURN_SPACE = 0.26;
 /** The floor in front of her needs some too, for when she's on it */
 const SPACE_BOTTOM = 0.1;
 /** How far in front of her the mouse is, for her */
-const MOUSE_DISTANCE = 1.1;
+const MOUSE_DISTANCE = 1.1 / SIZE;
 /** After a pause, as in a hidden tab, the hair would jump */
 const SECONDS_MAX = 0.1;
 
@@ -182,8 +184,8 @@ export async function aliceViewCreate(canvas, { stateGet, signal }) {
             renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
             renderer.setSize(width, heightPixels, false);
             camera.aspect = width / heightPixels;
-            // All of her, as big as it fits, with the feet at the bottom
-            const shown = Math.max(height, WIDTH / camera.aspect);
+            // All of her, with the feet at the bottom
+            const shown = Math.max(height, WIDTH / camera.aspect) / SIZE;
             scale = shown / heightPixels;
             camera.position.set(0, shown / 2 - SPACE_BOTTOM, shown / 2 / Math.tan(CAMERA_ANGLE / 2 * Math.PI / 180));
             camera.updateProjectionMatrix();
