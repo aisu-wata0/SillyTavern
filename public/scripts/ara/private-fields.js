@@ -11,6 +11,9 @@ const FIELDS_PRIVATE = [
     'custom_include_headers',
     'custom_include_body',
     'custom_exclude_body',
+    // Since SillyTavern 1.20: which key to use and where, and the same three fields for the providers that aren't "custom"
+    'custom_auth',
+    'additional_parameters',
     'azure_base_url',
     'azure_deployment_name',
     'vertexai_express_project_id',
@@ -34,9 +37,12 @@ export function privateFieldsTake(generate_data, chat_id) {
 /** Puts back what wasn't sent, to make the request to the AI. The game server can't choose these fields */
 export const privateFieldsRestore = (generate_data, chat_id) => ({ ...fieldsPick(generate_data, false), ...fieldsByChat.get(chat_id) });
 
+/** All the texts in a value, also inside of objects */
+const textsGet = (value) => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(textsGet) : [];
+
 /** Keys and passwords that are known here, and the long words inside of them, as in "Authorization: Bearer abc...". The longest first */
 export function secretsFind(generate_data, others = []) {
-    const values = Object.values(fieldsPick(generate_data, true)).filter(Boolean).map(value => typeof value === 'string' ? value : JSON.stringify(value));
+    const values = textsGet(fieldsPick(generate_data, true)).filter(Boolean);
     const parts = values.flatMap(value => value.match(/[^\s"',;]{16,}/g) ?? []).filter(part => /\d/.test(part));
     return [...new Set([...others, ...values, ...parts])].filter(secret => secret?.length >= 8 && secret !== generate_data.model).sort((a, b) => b.length - a.length);
 }

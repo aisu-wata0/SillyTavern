@@ -45,7 +45,8 @@ export function captureStart({ type, chat_id, started, generate_data }) {
         sillyTavern: displayVersion,
         prompt: { generate_data: requestPick(generate_data), config },
         secrets: secretsFind(generate_data, [loginGet()?.accessToken]),
-        hasCustomBody: Boolean(generate_data.custom_include_body || generate_data.custom_exclude_body),
+        hasCustomBody: [generate_data.custom_include_body, generate_data.custom_exclude_body,
+            generate_data.additional_parameters?.include_body, generate_data.additional_parameters?.exclude_body].some(Boolean),
     };
 }
 
