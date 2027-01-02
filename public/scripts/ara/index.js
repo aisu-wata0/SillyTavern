@@ -8,9 +8,10 @@ import { noticeButtonsCreate, noticeShow, noticesInit } from './notices.js';
 import { loginInit } from './login.js';
 import { loginGetUrl, panelInit, panelOpenServer, panelOpenTab } from './panel.js';
 import { chatIdInit } from './chat-id.js';
-import { cardCheckOpen, configGet, configInit, configLoad, rpgIsOn } from './player-config.js';
+import { cardCheckOpen, configGet, configInit, configLoad, resultsDesignGet, rpgIsOn } from './player-config.js';
 import { replyGetLast, replySave } from './reply-save.js';
 import { resultBlocksInit } from './result-blocks.js';
+import { resultsViewInit, resultsViewUpdate } from './results-view.js';
 import { serverRequest } from './server.js';
 import { sheetViewInit, sheetSettingsUpdate } from './sheet-view.js';
 import { sheetDraw } from './sheet-html.js';
@@ -36,11 +37,13 @@ function init() {
     });
     historyInit({ buttonsCreate: noticeButtonsCreate });
     resultBlocksInit({ isEnabled: () => rpgIsOn() && configGet().ui.resultsDecorate });
+    resultsViewInit({ designGet: resultsDesignGet });
     configInit();
     chatIdInit();
     panelInit({ getServerUrl: () => configGet().url });
     sheetViewInit({
         render: sheetDraw,
+        onDesign: resultsViewUpdate,
         getSettings: () => ({ ...configGet().ui, isOn: rpgIsOn() }),
         requestHistory: chatRequest('/sheetHistory'),
         requestEdit: chatRequest('/statEdit'),

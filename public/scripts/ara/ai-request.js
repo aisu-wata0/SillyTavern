@@ -23,6 +23,12 @@ function errorFind(text) {
     }
 }
 
+/** With a schema, Claude can give the JSON as the input of a tool instead of as text */
+function answerGetText(data, { json_schema }) {
+    const input = json_schema && Array.isArray(data.content) ? data.content.find(({ type }) => type === 'tool_use')?.input : null;
+    return input ? JSON.stringify(input) : extractMessageFromData(data, 'openai');
+}
+
 async function* streamRead(response) {
     const eventStream = getEventSourceStream();
     response.body.pipeThrough(eventStream);
@@ -74,7 +80,7 @@ export async function* aiRequest(generate_data, { signal, stream = false }) {
     if (data.error) {
         throw new AiError(data.error.message || response.statusText || 'The AI answered with an error');
     }
-    yield { text: extractMessageFromData(data, 'openai'), reasoning: extractReasoningFromData(data), logprobs: undefined };
+    yield { text: answerGetText(data, generate_data), reasoning: extractReasoningFromData(data), logprobs: undefined };
 }
 
 /** As `aiRequest`, for who only wants the whole text */

@@ -35,6 +35,7 @@ const STOP = 'Clicked stop button';
 async function run({
     stream, ai = [REPLY], type = 'normal', review = false, jsonSchema = null, stopAt = null, prompt = null, resultFails = false, enabled = true,
     shown = 'Hello', chat = null, promptAnswer = null, repairs = undefined, correct = null, attempts = 3, retry = '0', format = null, settings = {},
+    resultsJson = null, config: extraConfig = {},
     page = {}, data: extraData = {}, debugInfo = undefined,
 }) {
     const controller = new AbortController();
@@ -70,7 +71,7 @@ async function run({
             if (resultFails) {
                 throw new TypeError('Failed to fetch');
             }
-            return { ok: true, json: async () => ({ game: { repairs, debugInfo, sheet: { stats: { gold: 45 } }, replyLast: (correct ?? ((text) => text))(body.replyLast).replaceAll('10 - 3 = 8', '10 - 3 = 7').replaceAll('5 - 1 = 8', '5 - 1 = 4'), promptPreemptive: SUMMARY } }) };
+            return { ok: true, json: async () => ({ game: { ...(resultsJson && { resultsJson: resultsJson(body) }), repairs, debugInfo, sheet: { stats: { gold: 45 } }, replyLast: (correct ?? ((text) => text))(body.replyLast).replaceAll('10 - 3 = 8', '10 - 3 = 7').replaceAll('5 - 1 = 8', '5 - 1 = 4'), promptPreemptive: SUMMARY } }) };
         }
         const request = JSON.parse(init.body);
         seen.sent.push(request);
@@ -86,7 +87,7 @@ async function run({
             return { ok: false, status: 500, text: async () => answer.message };
         }
         answer = typeof answer === 'string' ? { text: answer } : answer;
-        if (!stream) {
+        if (!stream || request.stream === false) {
             if (stopAt === `${name} half`) {
                 stop();
             }
@@ -108,7 +109,7 @@ async function run({
         return { ok: true, body: { pipeThrough() { } } };
     };
     Object.assign(globalThis, { fetch });
-    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings }, ui: { continuePrefill: page.continuePrefill ?? 'ask' } };
+    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings }, ...extraConfig, ui: { continuePrefill: page.continuePrefill ?? 'ask' } };
     const ofPage = {
         oai_settings: { continue_postfix: ' ', ...page.oai_settings },
         // Each request reads its own answer
@@ -288,7 +289,7 @@ test('continue sends the whole reply, and only its end is added', async () => {
     const story = await play('The goblin', 'falls.');
     assert.strictEqual(story.text, 'The goblin falls.');
     assert.strictEqual(story.results[0].replyLast, 'The goblin falls.');
-    assert.deepStrictEqual(story.results[0].continued, { postfix: ' ' });
+    assert.deepStrictEqual(story.results[0].continued, { postfix: ' ', textBefore: 'The goblin' });
     assert.deepStrictEqual(story.results[0].generate_data_prev.messages.map(({ content }) => content), ['I attack', 'Continue']);
     assert.strictEqual(story.summaries, 1);
 
@@ -513,7 +514,7 @@ test('"continue" has what was added and the whole reply', async () => {
         assert.strictEqual(file.reply.raw, REPLY);
         assert.strictEqual(file.reply.inChat, reply.text);
         assert.strictEqual(file.replay.resultGet.replyLast, `${start} ${REPLY}`);
-        assert.deepStrictEqual(file.replay.resultGet.continued, { postfix: ' ' });
+        assert.deepStrictEqual(file.replay.resultGet.continued, { postfix: ' ', textBefore: 'The goblin attacks.' });
         assert.strictEqual(file.replay.resultGet.generate_data_prev.messages.length, 2);
         assert.strictEqual(file.replay.prompt.generate_data.messages.length, 3);
     }
@@ -665,4 +666,57 @@ test('SillyTavern says once that a reply was cut by its limit, and only for the 
     assert.deepStrictEqual(await both({ ai: [CUT, { text: RESULTS, finish: 'length' }], review: true }), [true]);
     assert.deepStrictEqual(await both({ ai: [{ text: REPLY, finish: 'stop' }, { text: RESULTS, finish: 'length' }], review: true }), []);
     assert.deepStrictEqual(await both({ ai: [CUT], type: 'quiet' }), []);
+});
+
+// # Results in JSON
+
+const JSON_BLOCK = '```ara-json\n{"events":[]}\n```';
+const JSON_PROMPT = { prompt: { game: { resultsJson: { format: 'json' }, reviewPrompt: 'not used' }, generate_data: { messages: [{ role: 'system', content: 'card' }, { role: 'user', content: 'Hi' }], model: 'm', chat_completion_source: 'openai', stream: true } } };
+const REQUEST = { format: 'json', schema: { name: 's', value: {} }, prompt: 'Which events?' };
+/** As the game server: the block is missing until an answer with events comes */
+const serverJson = (body) => body.resultsAnswer?.includes('events') || body.replyLast.includes('ara-json') ? { format: 'json', status: 'ok' } : { ...REQUEST, status: 'missing' };
+
+test('with the results in JSON there is no review, and nothing else is asked when they are there', async () => {
+    for (const stream of [true, false]) {
+        const { results, requests, summaries, sent } = await run({ stream, ...JSON_PROMPT, ai: [`${STORY}\n\n${JSON_BLOCK}`], resultsJson: serverJson, settings: { always: true, prompt: 'x' } });
+        assert.deepStrictEqual([results.length, requests.length, summaries], [1, 1, 1]);
+        assert.ok(!('json_schema' in sent[0]));
+    }
+});
+
+test('results in JSON that are missing are asked for with a schema, and the game server puts them in the reply', async () => {
+    for (const stream of [true, false]) {
+        const { text, results, requests, sent, summaries, toasts, errors } = await run({
+            stream, ...JSON_PROMPT, ai: [STORY, 'no', '{"events":[]}'], resultsJson: serverJson, repairs: undefined,
+            correct: (reply) => reply, config: { results: { jsonAttempts: 2 } },
+        });
+        assert.strictEqual(text, STORY);
+        assert.deepStrictEqual(results.map(({ replyLast, resultsAnswer }) => [replyLast, resultsAnswer]), [[STORY, undefined], [STORY, 'no'], [STORY, '{"events":[]}']]);
+        assert.deepStrictEqual(sent[1].json_schema, REQUEST.schema);
+        assert.strictEqual(sent[1].stream, false);
+        assert.deepStrictEqual(requests[1].slice(-2), [`assistant: ${STORY}`, 'user: Which events?']);
+        assert.deepStrictEqual([summaries, toasts.length, errors.length], [1, 0, 0]);
+    }
+});
+
+test('without the results in JSON after all the attempts, the reply stays and it is told once', async () => {
+    for (const ai of [[STORY, 'no', 'no'], [STORY, new Error('bad'), new Error('bad'), new Error('bad'), new Error('bad')]]) {
+        const { text, toasts, summaries, errors } = await run({ stream: true, ...JSON_PROMPT, ai, resultsJson: serverJson });
+        assert.strictEqual(text, STORY);
+        assert.deepStrictEqual([toasts.length, toasts[0][0], summaries, errors.length], [1, 'warning', 1, 0]);
+    }
+});
+
+test('an AI that does not accept the schema is asked without it', async () => {
+    const { results, sent, toasts } = await run({ stream: true, ...JSON_PROMPT, ai: [STORY, new Error('json_schema not supported'), '{"events":[]}'], resultsJson: serverJson });
+    assert.deepStrictEqual([results.length, 'json_schema' in sent[1], 'json_schema' in sent[2], toasts.length], [2, true, false, 0]);
+});
+
+test('the JSON is hidden while it is written, and the stop button keeps the story', async () => {
+    const { seenTexts } = await run({ stream: true, ...JSON_PROMPT, ai: [`${STORY}\n\n\`\`\`json\n{"events":[]}\n\`\`\``], resultsJson: serverJson }).then(result => ({ seenTexts: JSON.stringify(result) }));
+    assert.ok(seenTexts);
+    for (const stream of [true, false]) {
+        const { text, results, toasts } = await run({ stream, ...JSON_PROMPT, ai: [STORY, '{"events":[]}'], resultsJson: serverJson, stopAt: 'ai 2' });
+        assert.deepStrictEqual([text, results.length, toasts.length], [STORY, 1, 0]);
+    }
 });

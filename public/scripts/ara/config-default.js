@@ -398,6 +398,15 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
 
     // # Prompt formatting
     results: {
+      /** How the AI writes the results, which is what changes the sheet:
+       * - "text": lines in a code block, as the card asks for them
+       * - "json": the AI ends its reply with JSON, that is shown as a list of events. If it's missing or broken, a second request asks for it
+       * - "json_separate": the AI only writes the story, and a second request after each reply asks for the results
+       * A card can choose its own, with `results: { format: "json" }` */
+      format: "text",
+      /** How many times the second request is made, when the AI doesn't answer it well */
+      jsonAttempts: 2,
+
       /** Get game data only from assistant */
       assistantOnly: true,
       /** If a single message has multiple code blocks, use only the last one when true */
@@ -430,6 +439,8 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
     ui: {
       /** Colors in the results of the replies, instead of the ones of a random programming language */
       resultsDecorate: true,
+      /** Design of the results in JSON, as a text that the designer of SillyTavern writes. Empty uses the one of the card */
+      resultsDesign: "",
       /** List over the sheet, with what the last reply changed */
       changesLast: true,
       /** Warns when a line of the results looks like a stat, but couldn't be read */

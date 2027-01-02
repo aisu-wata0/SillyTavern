@@ -25,6 +25,7 @@ export const SECTIONS = [
     {
         title: 'What is shown', icon: 'fa-eye', fields: {
             'ui.resultsDecorate': { label: 'Colors in the results', help: 'In the blocks with the stats of each reply. Only how they look changes, not the message.' },
+            'ui.resultsDesign': { label: 'Design of the results', type: 'design', help: 'How the events of each reply look when the results are in JSON.' },
             'ui.changesLast': { label: 'Changes of the last reply', help: 'A list over the sheet.' },
             'ui.sheetMini': { label: 'Small sheet over the message box', help: 'So the main stats are visible with the panel closed.' },
             'ui.sheetMiniStats': { label: 'Stats of the small sheet', help: 'Like Health or Gold. Empty chooses the main ones.' },
@@ -60,6 +61,8 @@ export const SECTIONS = [
     },
     {
         title: 'Game and prompt', icon: 'fa-dice-d20', fields: {
+            'results.format': { label: 'How the AI writes the results', type: 'select', options: { text: 'Lines of text, as the card asks', json: 'JSON at the end of the reply', json_separate: 'JSON in a second request' }, help: 'JSON has fewer mistakes, and is shown as a list of events. If it\'s missing or broken, the AI is asked for it again. The second request after each reply is the safest, but costs more. A card can choose its own.' },
+            'results.jsonAttempts': { label: 'Attempts to get the JSON', min: 0, step: 1, help: 'How many times the AI is asked for the results when they\'re missing or broken.' },
             'results.assistantOnly': { label: 'Only read the results of the AI', help: 'Results in your own messages don\'t count.' },
             'results.blockLastOnly': { label: 'Only the last block of each reply', help: 'When a reply has more than one block of results.' },
             'results.resultBlocksRemove': { label: 'Remove old results from the prompt', help: 'Saves space, but the AI might forget how to write them.' },

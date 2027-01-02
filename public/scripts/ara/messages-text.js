@@ -2,6 +2,7 @@
  * What the RPG does with the text of the messages: of the prompt before the AI gets it, and of the replies.
  * Nothing here uses the page, so `tests/ara/messages-text.mjs` can test it.
  */
+import { endsInJson } from './results-json.js';
 
 /** A prefill is short. A longer message of the AI in the end is a reply of the story */
 const PREFILL_LENGTH_MAX = 80;
@@ -243,6 +244,9 @@ export function joinGet(continued, text) {
     const isInBlock = (start.match(/^[ \t]*(```|~~~)/gm)?.length ?? 0) % 2 === 1;
     if (!isInBlock) {
         return undefined;
+    }
+    if (endsInJson(start)) {
+        return { join: '' };
     }
     const isCutNumber = /\d$/.test(start) && /^[ \t]*\d/.test(text);
     return { join: /^\s/.test(text) && !isCutNumber ? '' : ' [cut?] ' };

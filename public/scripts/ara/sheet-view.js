@@ -22,6 +22,8 @@ let current = null;
 let render = () => { };
 /** `ui` of the settings */
 let getSettings = () => ({});
+/** The design of the results can be another one */
+let onDesign = () => { };
 let miniSheet = null;
 /** Over the sheet, only one is open at a time: `{ name, element, button, open, close }` */
 let tools = [];
@@ -121,11 +123,14 @@ export function sheetUpdate(game) {
         sheet: toSavedSheet(game.sheet),
         context: game.context ?? (current?.chat_id === game.chat_id ? current.context : undefined),
         unclear: game.debugInfo?.unclear ?? [],
+        /** Of the code of the card, older servers don't send it */
+        resultsDesign: game.resultsJson ? game.resultsJson.design : current?.chat_id === game.chat_id ? current.resultsDesign : undefined,
         date: Date.now(),
     };
     save(shown);
     if (game.chat_id === getCurrentChatId()) {
         current = shown;
+        onDesign();
         showNew();
         if (getSettings().warningUnclear && shown.unclear.length > 0) {
             noticeShow('warning', ['These lines might be wrong:', ...shown.unclear.map(({ line }) => line)].join('\n'), { slot: 'unclear', actions: ['sheet'] });
@@ -142,6 +147,7 @@ async function onChatChanged() {
     // Another chat can be open now, or the server already sent a new one
     if (saved && chat_id === getCurrentChatId() && !current) {
         current = saved;
+        onDesign();
         show();
     }
 }
@@ -149,7 +155,7 @@ async function onChatChanged() {
 const extensionRemove = (name) => String(name).replace(/\.jsonl$/, '');
 
 export function sheetViewInit(options) {
-    ({ render, getSettings } = options);
+    ({ render, getSettings, onDesign } = options);
     const toolDefinitions = [
         { name: 'history', iconName: 'fa-clock-rotate-left', text: 'Past', title: 'The sheet after any reply, and a graph of a stat', ...timeMachineCreate({ getGame: gameGetShown, request: options.requestHistory, onShow: (sheet) => sheetShow(sheet ?? current?.sheet) }) },
         { name: 'quests', iconName: 'fa-scroll', text: 'Quests', title: 'The open and complete quests', ...questLogCreate({ getGame: gameGetShown }) },

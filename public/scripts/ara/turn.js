@@ -5,6 +5,8 @@
  * 2. SillyTavern asks the AI.
  * 3. If the card or the settings want a review, the AI is asked again, only for the results.
  * 4. The game server reads the results and corrects them (`/resultGet`). It says if the next message needs a summary, which is made meanwhile.
+ * 5. With the results in JSON (`results.format`) there's no step 3. If they're missing or broken, the AI is asked for them with a schema, and
+ *    the game server gets the reply again with them.
  */
 import { chat, extractMessageFromData, generation_started } from '../../script.js';
 import { Popup } from '../popup.js';
@@ -12,7 +14,7 @@ import { oai_settings } from '../openai.js';
 import { extractReasoningFromData } from '../reasoning.js';
 import { ToolManager } from '../tool-calling.js';
 import { controllerCreateFrom } from './abort.js';
-import { AiError, aiRequest } from './ai-request.js';
+import { AiError, aiAsk, aiRequest } from './ai-request.js';
 import { captureAddPrompt, captureAddReply, captureAddResult, captureAddReview, captureFinish, captureStart } from './capture.js';
 import { continueGetOptions, continuePrefillIsUsed } from './continue-prefill.js';
 import { errorGetText, logError } from './log.js';
@@ -21,6 +23,7 @@ import { loginRequire } from './login.js';
 import { continuedGet, continuePrefillTake, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused } from './messages-text.js';
 import { configGet, rpgIsOn } from './player-config.js';
 import { privateFieldsRestore, privateFieldsTake } from './private-fields.js';
+import { resultsAreJson, resultsRequestCreate, schemaRemove, streamHide } from './results-json.js';
 import { serverRequest } from './server.js';
 import { sheetUpdate } from './sheet-view.js';
 import { summariesUpdate, summariesWait, summaryMakeAhead, summaryMakeForPrompt } from './summaries.js';
@@ -28,6 +31,7 @@ import { summariesUpdate, summariesWait, summaryMakeAhead, summaryMakeForPrompt 
 /** These aren't a reply of the story: background requests, and the player's own message */
 const TYPES_WITHOUT_RESULTS = ['quiet', 'impersonate'];
 const REVIEW_ATTEMPTS_DEFAULT = 8;
+const JSON_ATTEMPTS_DEFAULT = 2;
 const REPAIRS_SHOWN_MAX = 5;
 /** Key of the notice that stays until a message is sent */
 const NOT_SENT = 'not sent';
@@ -47,10 +51,11 @@ const gameCheckError = (game) => {
 // # Prompt
 
 /** Asks the game server for the prompt. Without it the message isn't sent: the AI would get the card with its code, and no sheet */
-async function promptGet(generate_data, { type, chat_id, signal }) {
+async function promptGet(generate_data, { type, chat_id, signal, jsonSchema }) {
     loginRequire();
     await summariesWait(signal);
-    let data = await serverRequest('/prompt', { generate_data: privateFieldsTake(generate_data, chat_id), isContinue: type === 'continue' }, { chat_id, signal });
+    const body = { generate_data: privateFieldsTake(generate_data, chat_id), isContinue: type === 'continue', isWithoutResults: Boolean(jsonSchema) || TYPES_WITHOUT_RESULTS.includes(type) };
+    let data = await serverRequest('/prompt', body, { chat_id, signal });
     gameCheckError(data.game);
     gameShow(data.game);
     if (data.game?.summary_request) {
@@ -78,9 +83,20 @@ function repairsShow(repairs, { chat_id, started }) {
     noticeShow(isProblem ? 'warning' : 'info', shown.map(({ text }) => text.slice(0, 300)).join(' '), { slot: 'results', chat_id, started, actions: isProblem ? ['sheet', 'capture'] : [] });
 }
 
+/** What is done once, with the last answer of the game server about a reply */
+function resultFinish(game, capture) {
+    repairsShow(game?.repairs, capture);
+    // It's for the next message, this one doesn't wait for it
+    summaryMakeAhead(game);
+}
+
+/** If the AI has to be asked for the results in JSON */
+const resultsAreMissing = (game) => resultsAreJson(game) && Boolean(game.resultsJson.schema && game.resultsJson.prompt);
+
 /**
- * Gives the reply to the game server, which reads its results. Returns the corrected reply, or null if it failed or the player stopped.
- * @param {{ replyLast: string, generate_data_prev: object, continued?: object }} sent `generate_data_prev` is the request without the reply
+ * Gives the reply to the game server, which reads its results. Returns its answer, or null if it failed or the player stopped.
+ * When `resultsAreMissing`, `resultFinish` is still to be done.
+ * @param {{ replyLast: string, generate_data_prev: object, continued?: object, resultsAnswer?: string }} sent `generate_data_prev` is the request without the reply
  * @param {object} turn
  */
 async function resultGet(sent, { chat_id, signal, capture }) {
@@ -93,10 +109,10 @@ async function resultGet(sent, { chat_id, signal, capture }) {
         gameCheckError(game);
         captureAddResult(capture, { game, sent });
         gameShow(game);
-        repairsShow(game?.repairs, capture);
-        // It's for the next message, this one doesn't wait for it
-        summaryMakeAhead(game);
-        return game?.replyLast ?? null;
+        if (!resultsAreMissing(game)) {
+            resultFinish(game, capture);
+        }
+        return game ?? null;
     } catch (error) {
         if (!signal.aborted) {
             // The reply is fine without it
@@ -107,21 +123,105 @@ async function resultGet(sent, { chat_id, signal, capture }) {
     }
 }
 
-/** Gets the corrected reply as `{ text, continued }`, for what SillyTavern shows after the start of "continue" */
-async function replyCorrect(text, turn) {
+/** AIs that didn't accept the schema, so it isn't tried each time. By the service and the model */
+const withoutSchema = new Set();
+
+/** Asks for the results in JSON. Returns what the AI answered */
+async function resultsAsk(request, signal) {
+    const name = `${request.chat_completion_source} ${request.model}`;
+    if (withoutSchema.has(name)) {
+        return await aiAsk(schemaRemove(request), signal);
+    }
+    try {
+        return await aiAsk(request, signal);
+    } catch (error) {
+        if (signal.aborted || error.canTryAgain === false) {
+            throw error;
+        }
+        const answer = await aiAsk(schemaRemove(request), signal);
+        withoutSchema.add(name);
+        return answer;
+    }
+}
+
+/**
+ * Gives the reply to the game server. If its results in JSON are missing or broken, the AI is asked for them, and the game server gets
+ * the reply again with its answer. Yields the reply as it is until then. Returns the corrected reply, or null as `resultGet`.
+ */
+async function* resultsComplete(sent, turn) {
+    const { signal, capture, continued, generate_data, prefill } = turn;
+    let game = await resultGet(sent, turn);
+    if (!resultsAreMissing(game)) {
+        return game?.replyLast ?? null;
+    }
+    yield game.replyLast;
+    const { prompt, schema } = game.resultsJson;
+    const request = resultsRequestCreate(game.replyLast, { prompt, schema, generate_data, isContinued: Boolean(continued), prefill, review: configGet().review });
+    const attemptSave = captureAddReview(capture, request);
+    const attempts = Number(configGet().results?.jsonAttempts ?? JSON_ATTEMPTS_DEFAULT);
+    let problem = null;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+        try {
+            const resultsAnswer = await resultsAsk(request, signal);
+            attemptSave(attempt, resultsAnswer);
+            const answered = await resultGet({ ...sent, resultsAnswer }, turn);
+            if (!answered) {
+                break;
+            }
+            if (!resultsAreMissing(answered)) {
+                return answered.replyLast;
+            }
+            // With an answer that can't be read, it's the same as before
+            game = answered;
+        } catch (error) {
+            problem = error;
+            if (signal.aborted || error.canTryAgain === false) {
+                break;
+            }
+        }
+    }
+    if (signal.aborted) {
+        return null;
+    }
+    if (problem) {
+        logError('The AI wasn\'t asked for the results', problem);
+    }
+    resultFinish(game, capture);
+    if (game.resultsJson.status === 'missing') {
+        const reason = problem ? errorGetText(problem) : 'The AI didn\'t write them.';
+        noticeShow('warning', `This reply has no results, so the sheet didn't change. ${reason}`, { slot: 'results', chat_id: turn.chat_id, started: capture.started, actions: ['capture'] });
+    }
+    return game.replyLast ?? null;
+}
+
+/** Yields the corrected reply as `{ text, continued }`, for what SillyTavern shows after the start of "continue". The last one is the final one */
+async function* replyCorrect(text, turn) {
     const { continued, generate_data_prev } = turn;
     if (!continued) {
-        return { text: await resultGet({ replyLast: text, generate_data_prev }, turn) ?? text };
+        const steps = resultsComplete({ replyLast: text, generate_data_prev }, turn);
+        let step = await steps.next();
+        for (; !step.done; step = await steps.next()) {
+            yield { text: step.value ?? text };
+        }
+        yield { text: step.value ?? text };
+        return;
     }
     // The whole reply, or a result block that started in the first part would be broken
     const { start, isShown } = continued;
     const postfix = oai_settings.continue_postfix;
     const replyLast = start + (joinGet(continued, text)?.join ?? postfix) + text;
-    const corrected = await resultGet({ replyLast, generate_data_prev: continued.generate_data_prev, continued: { postfix } }, turn);
-    if (corrected?.startsWith(start)) {
-        return { text: corrected.slice(start.length), continued: { join: '' } };
+    const partGet = (corrected) => {
+        if (corrected?.startsWith(start)) {
+            return { text: corrected.slice(start.length), continued: { join: '' } };
+        }
+        return corrected && isShown ? { text: corrected, continued: { replace: true } } : { text, continued: joinGet(continued, text) };
+    };
+    const steps = resultsComplete({ replyLast, generate_data_prev: continued.generate_data_prev, continued: { postfix, textBefore: start } }, turn);
+    let step = await steps.next();
+    for (; !step.done; step = await steps.next()) {
+        yield partGet(step.value);
     }
-    return corrected && isShown ? { text: corrected, continued: { replace: true } } : { text, continued: joinGet(continued, text) };
+    yield partGet(step.value);
 }
 
 /** How many more times the player wants to ask, 0 to keep the reply as it is */
@@ -189,14 +289,19 @@ async function* replyFinish(reply, turn, { hasToolCalls }) {
     if (!isReply || signal.aborted || !reply?.trim() || replyIsRefused(reply)) {
         return;
     }
-    const review = reviewCreate(reply, { ...turn, reviewPrompt: turn.game.reviewPrompt, review: configGet().review });
+    // In JSON, the game server says if the AI has to be asked again
+    const review = resultsAreJson(turn.game) ? null : reviewCreate(reply, { ...turn, reviewPrompt: turn.game.reviewPrompt, review: configGet().review });
     const text = review ? yield* reviewRun(reply, review, turn) : reply;
     if (signal.aborted) {
         return;
     }
-    const corrected = await replyCorrect(text, turn);
-    if (!signal.aborted && (corrected.text !== text || corrected.continued)) {
-        yield corrected;
+    for await (const corrected of replyCorrect(text, turn)) {
+        if (signal.aborted) {
+            return;
+        }
+        if (corrected.text !== text || corrected.continued) {
+            yield corrected;
+        }
     }
 }
 
@@ -219,7 +324,7 @@ const streamWrap = (streamData, turn) => async function* () {
     try {
         for await (const chunk of streamData()) {
             last = { ...chunk, continued: joinGet(continued, chunk.text) };
-            yield last;
+            yield resultsAreJson(turn.game) ? { ...last, text: streamHide(chunk.text) } : last;
             if (replyIsRefused(chunk.text)) {
                 // The rest isn't needed
                 turn.stop();
@@ -298,7 +403,7 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
     }
     let prompt;
     try {
-        prompt = await promptGet(generate_data, { type, chat_id, signal });
+        prompt = await promptGet(generate_data, { type, chat_id, signal, jsonSchema });
     } catch (error) {
         if (signal.aborted) {
             throw signal.reason;

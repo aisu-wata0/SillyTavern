@@ -73,7 +73,8 @@ export async function serverRequest(path, body, { chat_id, signal = null, timeou
         const response = await fetch(configGet().url + path, {
             method: 'POST',
             headers: HEADERS,
-            body: JSON.stringify({ ...body, omit: OMIT, include: INCLUDE, ARA: { ...login, config: serverConfigGet(), chat_id, ...identity } }),
+            // `canShowJson`: the results can be in JSON, this client shows them
+            body: JSON.stringify({ ...body, canShowJson: true, omit: OMIT, include: INCLUDE, ARA: { ...login, config: serverConfigGet(), chat_id, ...identity } }),
             signal: controller.signal,
         });
         const data = await response.json().catch((error) => {

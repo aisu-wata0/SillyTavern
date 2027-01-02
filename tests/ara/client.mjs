@@ -201,7 +201,7 @@ test('every request to the game server has the login, the settings that it needs
     assert.deepStrictEqual(answer, { b: 2 });
     assert.deepStrictEqual(asked, [{
         url: 'http://game/path',
-        body: { a: 1, omit: ['summaryBodies'], include: ['debugInfo'], ARA: { id: '1', chat_id: 'chat', chat_uid: 'chat 1', config: { debug: true, oai_settings: { openai_max_context: 1000 } } } },
+        body: { a: 1, canShowJson: true, omit: ['summaryBodies'], include: ['debugInfo'], ARA: { id: '1', chat_id: 'chat', chat_uid: 'chat 1', config: { debug: true, oai_settings: { openai_max_context: 1000 } } } },
     }]);
 });
 

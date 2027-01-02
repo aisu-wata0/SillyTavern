@@ -17,6 +17,20 @@ const textArea = (value = '') => make('textarea', { className: 'text_pole ara-te
 
 /** The ways to edit a value. `read` gives the value that is written, or fails with the reason */
 const CONTROLS = {
+    /** The value is a text, and `open` of it edits it in another place */
+    design: (_field, _commit, { designerOpen }) => {
+        let shown = '';
+        const text = make('small', { className: 'ara-help' });
+        const element = make('div', {}, button('fa-palette', 'Open the designer', 'Choose a style and change how each event looks', () => designerOpen()), text);
+        return {
+            element,
+            show: (value) => {
+                shown = value;
+                text.textContent = value ? 'This has its own design.' : 'The one of the card, or the normal one.';
+            },
+            read: () => shown,
+        };
+    },
     boolean: () => {
         const input = make('input', { type: 'checkbox' });
         return { element: input, input, show: (value) => { input.checked = Boolean(value); }, read: () => input.checked };
@@ -210,10 +224,10 @@ let lastId = 0;
 const ADVANCED_KEY = 'ARA_local.show_advanced';
 
 /**
- * Shows the settings in `root`. `getOldText` gives the config as it was before only the changes were saved, if there was one.
+ * Shows the settings in `root`. `designerOpen` opens the designer of the results. `getOldText` gives the config as it was before only the changes were saved, if there was one.
  * @returns {{ update: (change: object?) => void }} `update` has to be called after each change of the store
  */
-export function configFormCreate(root, store, { getOldText = () => null } = {}) {
+export function configFormCreate(root, store, { getOldText = () => null, designerOpen = () => { } } = {}) {
     /** @type {Map<string, object>} By path, as JSON */
     const rows = new Map();
     let onlyChanged = false;
@@ -245,7 +259,7 @@ export function configFormCreate(root, store, { getOldText = () => null } = {}) 
                 control.show(settingGet(store.shown, path));
             }
         };
-        const control = CONTROLS[type](field, commit);
+        const control = CONTROLS[type](field, commit, { designerOpen });
         const id = `ara-setting-${++lastId}`;
         (control.input ?? control.element).id = id;
         const reset = button('fa-rotate-left', '', 'Undo', () => {

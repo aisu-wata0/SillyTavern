@@ -461,10 +461,16 @@ export function configStoreCreate({ defaults, onChange = () => { } }) {
     };
     store.reset = (path, label) => store.set(path, undefined, label);
     /** Changes the value that the open chat uses: in the chat or in the card if they have their own, or else for all the chats */
-    store.setUsed = (path, value, label) => {
+    store.setUsed = (path, value, label) => store.setIn(store.scopeGetUsed(path), path, value, label);
+    /** The scope that has the value that the open chat uses */
+    store.scopeGetUsed = (path) => SCOPES.toReversed().find(name => name === 'all'
+        || (store.canUse(name) && !isOfUser(path) && settingGet(getLayers(name).at(-1).overrides, path) !== undefined));
+    /** What a scope has of its own, or undefined */
+    store.ownGet = (name, path) => settingGet(getLayers(name).at(-1).overrides, path);
+    /** Changes a setting in a scope, without changing the one that the form shows */
+    store.setIn = (name, path, value, label) => {
         const before = scope;
-        scope = SCOPES.toReversed().find(name => name === 'all'
-            || (store.canUse(name) && !isOfUser(path) && settingGet(getLayers(name).at(-1).overrides, path) !== undefined));
+        scope = name;
         refresh(null);
         const isChanged = store.set(path, value, label);
         store.scopeSet(before);

@@ -18,7 +18,12 @@ import { errorGetText, logError } from './log.js';
 import { noticeShow } from './notices.js';
 import { panelOpenTab, serverCheck } from './panel.js';
 import { resultBlocksUpdate } from './result-blocks.js';
-import { sheetSettingsUpdate } from './sheet-view.js';
+import { designChoose, designParse } from './results-style.js';
+import { designerOpen } from './results-designer.js';
+import { resultsRead } from './results-json.js';
+import { resultsViewUpdate } from './results-view.js';
+import { replyGetLast } from './reply-save.js';
+import { gameGetShown, sheetSettingsUpdate } from './sheet-view.js';
 
 /** Address of the game server. A player can use another one with `url` in the settings, e.g. http://127.0.0.1:31210 */
 const SERVER_URL = 'https://arpg-adventure.ngrok-free.dev';
@@ -80,6 +85,7 @@ function configOnChange(change) {
     if (form) {
         form.update(change);
         resultBlocksUpdate();
+        resultsViewUpdate();
         sheetSettingsUpdate();
     }
     if (change?.cards?.length) {
@@ -88,6 +94,30 @@ function configOnChange(change) {
     if (change && (!change.path || change.path[0] === 'url')) {
         serverCheck(store.config.url);
     }
+}
+
+// # Design of the results in JSON
+
+const DESIGN_PATH = ['ui', 'resultsDesign'];
+
+/** The design that the open chat uses, see `results-style.js` */
+export const resultsDesignGet = () => designChoose({ own: store.config.ui.resultsDesign, scope: store.scopeGetUsed(DESIGN_PATH), card: gameGetShown()?.resultsDesign });
+
+/** Opens the designer, in the place that the form shows */
+function resultsDesignerOpen() {
+    const own = (scope) => designParse(store.ownGet(scope, DESIGN_PATH) || '{');
+    const stats = gameGetShown()?.sheet?.stats ?? {};
+    const namesGet = (...types) => types.flatMap(type => Object.keys(stats[type] ?? {}));
+    const block = /^[ \t]*```ara-json\n([\s\S]*?)\n```/m.exec(replyGetLast()?.text ?? '')?.[1];
+    designerOpen({
+        scope: store.scope,
+        canUse: store.canUse,
+        hasOwn: (scope) => Boolean(own(scope)),
+        designGet: (scope) => own(scope) ?? resultsDesignGet(),
+        save: (scope, design) => store.setIn(scope, DESIGN_PATH, design ? JSON.stringify(design) : undefined, 'Design of the results'),
+        stats: { numbers: namesGet('value', 'value_max', 'event_count'), texts: namesGet('choice_text', 'text_list', 'cumulative_text', 'event_text') },
+        last: block ? resultsRead(block) : null,
+    }).catch(error => logError('The designer of the results', error));
 }
 
 // # Loading
@@ -215,7 +245,7 @@ function chatOnChange() {
 
 /** Shows the form, and follows the chats and the cards */
 export function configInit() {
-    form = configFormCreate(document.querySelector('#ARA-config'), store, { getOldText: () => localStorage.getItem(KEY_OLD) });
+    form = configFormCreate(document.querySelector('#ARA-config'), store, { getOldText: () => localStorage.getItem(KEY_OLD), designerOpen: resultsDesignerOpen });
     eventSource.on(event_types.CHAT_CHANGED, chatOnChange);
     eventSource.on(event_types.CHARACTER_RENAMED, (from, to) => store.cardMove(from, to));
     eventSource.on(event_types.CHARACTER_DUPLICATED, ({ oldAvatar, newAvatar }) => store.cardCopy(oldAvatar, newAvatar));
