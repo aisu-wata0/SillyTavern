@@ -22,7 +22,7 @@ import { continueGetOptions, continuePrefillIsUsed } from './continue-prefill.js
 import { errorGetText, logError } from './log.js';
 import { noticeClose, noticeShow, noticesReplyStart } from './notices.js';
 import { loginRequire } from './login.js';
-import { continuedGet, continuePrefillTake, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused } from './messages-text.js';
+import { continuedGet, continuePrefillTake, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused, reviewJoin } from './messages-text.js';
 import { configGet, rpgIsOn } from './player-config.js';
 import { presetExclude, presetRemove, presetTextsGet } from './preset-texts.js';
 import { privateFieldsRestore, privateFieldsTake } from './private-fields.js';
@@ -271,7 +271,7 @@ async function* reviewRun(reply, review, { signal, stream, continued, capture })
                 return reply;
             }
             if (!reviewIsRefused(results)) {
-                return `${review.story}\n${results}`;
+                return reviewJoin(reply, review, results);
             }
             yield step(reply);
             attemptsLeft -= 1;

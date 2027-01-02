@@ -423,12 +423,57 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
       resultBlocksKeepLast: true,
     },
 
-    /** A second request to the AI after each reply, only for its results. A card with its own `reviewPrompt` always uses it */
+    /** A second request to the AI after each reply, only for its results and the choices of the player. Cards with a `reviewPrompt` or `reviewChoices`
+     * always use it. With the results in JSON, it's only for when they're missing, or in `json_separate` */
     review: {
-      /** Also for cards without a `reviewPrompt`, with the `prompt` below */
+      /** Also for the other cards */
       always: false,
-      /** {text_result_first_line} is the first line of the reply, and {text_result_first_line.slice} its first 20 characters */
-      prompt: "",
+      /** What is asked, made from the `parts` below. A card can have its own, `reviewPrompt`. Any text can be here too.
+       * {text_result_first_line} is the first line of the reply, and {text_result_first_line.slice} its first 20 characters */
+      prompt: `{task}
+{known}
+{results}
+{rules}
+{counted}
+{choices}
+{ending}`,
+      /** Each part. The ones with "Json" in their name are used instead when the results are in JSON, and any part can have one. A card can have its
+       * own of each, `reviewParts`. A part without anything to list isn't written, as {choices} without choices */
+      parts: {
+        task: `Do not continue the story. List what changed in the game in the last reply, and only in it.`,
+        /** {known_list}: skills and quests that the player already had */
+        known: `{known_list}`,
+        /** {lines}: an example of a line for each stat, that this card can read */
+        results: `Write it in one code block, that starts and ends with a line of \`\`\`, with one line for each thing that changed. Use the format that the rules of this game ask for. If they don't say how to write something, these are examples of lines that the game can read, with - instead of + for what goes down:
+{lines}`,
+        /** {events}: each type of event in JSON, with the stats of the card */
+        resultsJson: `{events}`,
+        rules: `Rules:
+- Only what happened in the last reply, in the order that it happened. Each change is written once.
+- Something that the game has no stat for isn't written.
+- The XP of a skill goes before its level up.
+- If nothing changed, the code block only has: No changes`,
+        rulesJson: `Rules:
+- One event for each thing that changed, in the order that it happened. A change is never in two events.
+- Use only these types and stats, and every field of the type. Something else that happened has no event.
+- Numbers are written alone, like -5, without quotes or operations.
+- The XP of a skill goes before its level up.
+- If nothing changed: "events":[]`,
+        /** {counted_list}: what the start of a reply already had, in "continue". Only in JSON */
+        counted: `These events were already counted, do not repeat them:
+{counted_list}`,
+        /** {choices_count}, {choices_html}, and {choices_list}: what each choice is */
+        choices: `After the code block, give the player {choices_count} choices of what to do next, in this HTML and not in a code block. Each text in brackets says what that choice is about: replace it with the choice, in one short sentence without brackets.
+{choices_html}`,
+        choicesJson: `Also give the player {choices_count} choices of what to do next, in "choices". Each one is one short sentence, and they are about this, in this order:
+{choices_list}`,
+        ending: `Write nothing else.`,
+        /** {example}: a short example of the whole JSON */
+        endingJson: `Answer only with the JSON, like this:
+{example}`,
+      },
+      /** What each choice for the player is about, as "Something bold". Empty doesn't ask for choices. A card can have its own, `reviewChoices` */
+      choices: [],
       /** Leaves out the prompts of the SillyTavern preset (main prompt, jailbreak and the others that the player wrote). The card, the sheet and the chat stay */
       presetExclude: false,
       /** How many times it's asked, when the AI refuses or there are no results */

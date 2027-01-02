@@ -52,8 +52,8 @@ export const SECTIONS = [
     },
     {
         title: 'Review of the results', icon: 'fa-list-check', fields: {
-            'review.always': { label: 'For every card', help: 'After each reply, the AI is asked only for its results. Cards that have their own review always do it.' },
-            'review.prompt': { label: 'What is asked', help: '{text_result_first_line} is the first line of the reply.' },
+            'review.always': { label: 'For every card', help: 'After each reply, the AI is asked only for its results. Cards that have their own review, or choices, always do it. It isn\'t used with the results in JSON, they\'re asked for again when they\'re missing.' },
+            'review.choices': { label: 'Choices for you', help: 'What each one is about, like "Something bold". The AI writes one for each line here after every reply, and a click sends it. With the results as text, it turns the review on. Empty has none. A card can have its own.' },
             'review.presetExclude': { label: 'Leave my SillyTavern prompts out', help: 'The main prompt, the jailbreak and the others of your preset aren\'t in this request. The card, the sheet and the chat still are.' },
             'review.attempts': { label: 'Attempts', min: 1, step: 1 },
             'review.reasoning_effort': { label: 'Reasoning effort', type: 'select', options: ['minimal', ...efforts] },
@@ -106,6 +106,22 @@ export const SECTIONS = [
             'voting.enabled': { label: 'Let others vote on the choices', help: 'The chat of your stream votes with AisuBot, and the winner is sent as your message. It also works with the RPG off. The time and the other rules are in the Story vote tab of Aisu Studio.' },
             'voting.noVotes': { label: 'When nobody votes', type: 'select', options: { random: 'Pick one by chance', wait: 'Wait for a vote', mine: 'Leave it to me' }, help: 'Aisu Studio has it too, and a change in one is seen in the other.' },
             'voting.url': { label: 'Address of AisuBot', type: 'url', help: 'Only change it if its server port is another one.' },
+        },
+    },
+    {
+        title: 'Review: what the AI is asked', icon: 'fa-list-check', advanced: true, fields: {
+            'review.prompt': { label: 'What is asked', help: 'The names in { } are the parts below. {text_result_first_line} is the first line of the reply. A card can have its own.' },
+            'review.parts.task': { label: 'Part: what to do', help: 'The {task} of the text over this. A card can have its own of each part.' },
+            'review.parts.known': { label: 'Part: what you already had', help: '{known_list} are your skills and quests.' },
+            'review.parts.results': { label: 'Part: how to write the results, as text', help: '{lines} are examples that this card can read.' },
+            'review.parts.resultsJson': { label: 'Part: how to write the results, in JSON', help: '{events} are the types of events, with the stats of the card.' },
+            'review.parts.rules': { label: 'Part: rules, as text' },
+            'review.parts.rulesJson': { label: 'Part: rules, in JSON' },
+            'review.parts.counted': { label: 'Part: what was already counted', help: 'Only in "continue" with JSON. {counted_list} are the events.' },
+            'review.parts.choices': { label: 'Part: choices, as text', help: '{choices_count} is how many, and {choices_html} the HTML for them.' },
+            'review.parts.choicesJson': { label: 'Part: choices, in JSON', help: '{choices_count} is how many, and {choices_list} what each one is about.' },
+            'review.parts.ending': { label: 'Part: ending, as text' },
+            'review.parts.endingJson': { label: 'Part: ending, in JSON', help: '{example} is a short example of the whole JSON.' },
         },
     },
     {

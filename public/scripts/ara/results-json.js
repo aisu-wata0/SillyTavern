@@ -4,6 +4,8 @@
  * Nothing here uses the page, so `tests/ara/results-json.mjs` can test it.
  */
 
+import { questionFill } from './messages-text.js';
+
 export const LANGUAGE = 'ara-json';
 
 const RECENT_MESSAGES = 5;
@@ -31,7 +33,7 @@ function eventsSalvage(text) {
 
 /**
  * Reads the text of a block. Returns null if nothing in it can be read, otherwise:
- * @returns {{ events: object[], corrections: string[], isCut: boolean }?}
+ * @returns {{ events: object[], corrections: string[], choices: string[], isCut: boolean }?}
  */
 export function resultsRead(text) {
     let value;
@@ -39,14 +41,14 @@ export function resultsRead(text) {
         value = JSON.parse(text);
     } catch {
         const events = eventsSalvage(text);
-        return events.length > 0 ? { events, corrections: [], isCut: true } : null;
+        return events.length > 0 ? { events, corrections: [], choices: [], isCut: true } : null;
     }
     const events = Array.isArray(value) ? value : value?.events;
     if (!Array.isArray(events)) {
         return null;
     }
-    const corrections = Array.isArray(value.corrections) ? value.corrections.filter(isText) : [];
-    return { events: events.filter(isMap), corrections, isCut: false };
+    const textsGet = (texts) => Array.isArray(texts) ? texts.filter(isText) : [];
+    return { events: events.filter(isMap), corrections: textsGet(value.corrections), choices: textsGet(value.choices), isCut: false };
 }
 
 // # While the AI writes
@@ -62,7 +64,7 @@ export function streamHide(text) {
 
 const streamName = (text) => text
     .replace(/(^|\n)[ \t]*```[ \t]*json5?[ \t]*(?=\n|$)/gi, `$1\`\`\`${LANGUAGE}`)
-    .replace(/(^|\n)(?:[ \t]*```[ \t]*[\w-]*[ \t]*\n\s*)?[ \t]*(?=\{\s*"events"\s*:)/, `$1\`\`\`${LANGUAGE}\n`);
+    .replace(/(^|\n)(?:[ \t]*```[ \t]*[\w-]*[ \t]*\n\s*)?[ \t]*(?=\{\s*"(?:events|choices)"\s*:)/, `$1\`\`\`${LANGUAGE}\n`);
 
 /** If a text ends inside of a block in JSON, where "continue" goes on without anything between both parts */
 export function endsInJson(text) {
@@ -94,9 +96,10 @@ export function resultsRequestCreate(reply, { prompt, schema, generate_data, isC
         .slice(-RECENT_MESSAGES);
     // What was only for the story: it could stop in the middle of the JSON, or use a tool
     const { tools, tool_choice, stop, n, assistant_prefill, ...request } = generate_data;
+    const story = thinkingRemove(blocksRemove(reply)).trim();
     return {
         ...request,
-        messages: [card, ...recent, { role: 'assistant', content: thinkingRemove(blocksRemove(reply)).trim() }, { role: 'user', content: prompt }],
+        messages: [card, ...recent, { role: 'assistant', content: story }, { role: 'user', content: questionFill(prompt, story) }],
         stream: false,
         json_schema: schema,
         enable_web_search: false,

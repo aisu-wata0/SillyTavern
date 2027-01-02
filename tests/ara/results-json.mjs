@@ -5,10 +5,10 @@ import { endsInJson, resultsRead, resultsRequestCreate, streamHide } from '../..
 
 test('a block is read, and what can still be read of one that was cut', () => {
     const event = { type: 'stat_change', stat: 'gold', amount: -5, reason: 'a "big" {loaf}', shown: { before: 50, after: 45 } };
-    const text = `{"events":[\n${JSON.stringify(event)},\n{"type":"list_add","stat":"items","value":"Key"}\n],\n"corrections":["Gold = 40"]}`;
-    assert.deepEqual(resultsRead(text), { events: [event, { type: 'list_add', stat: 'items', value: 'Key' }], corrections: ['Gold = 40'], isCut: false });
-    assert.deepEqual(resultsRead(text.slice(0, text.indexOf('"items"'))), { events: [event], corrections: [], isCut: true });
-    assert.deepEqual(resultsRead('{"events":[]}'), { events: [], corrections: [], isCut: false });
+    const text = `{"events":[\n${JSON.stringify(event)},\n{"type":"list_add","stat":"items","value":"Key"}\n],\n"corrections":["Gold = 40"],\n"choices":["Run",5]}`;
+    assert.deepEqual(resultsRead(text), { events: [event, { type: 'list_add', stat: 'items', value: 'Key' }], corrections: ['Gold = 40'], choices: ['Run'], isCut: false });
+    assert.deepEqual(resultsRead(text.slice(0, text.indexOf('"items"'))), { events: [event], corrections: [], choices: [], isCut: true });
+    assert.deepEqual(resultsRead('{"events":[]}'), { events: [], corrections: [], choices: [], isCut: false });
     for (const wrong of ['', 'Gold: +5', '{"name":"a"}', '{"events":5}', 'null', '{"events":[{"type"']) {
         assert.equal(resultsRead(wrong), null, wrong);
     }
@@ -42,8 +42,8 @@ test('if a text ends inside of the JSON', () => {
 test('the request for the results has the card, the last messages, the reply without blocks and the question', () => {
     const messages = [{ role: 'system', content: 'card' }, ...['1', '2', '3', '4', '5', '6'].map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content })), { role: 'system', content: 'write JSON' }, { role: 'assistant', content: 'Sure:' }];
     const generate_data = { messages, model: 'm', stream: true, n: 3, stop: ['}'], tools: [{}], tool_choice: 'auto', assistant_prefill: 'Sure' };
-    const request = resultsRequestCreate('<thinking>hm</thinking>\nStory.\n```\nGold: 5\n```\n```ara-json\n{"events":[', { prompt: 'Ask', schema: { name: 's' }, generate_data, prefill: { content: 'Sure:' }, review: { reasoning_effort: 'high' } });
-    assert.deepEqual(request.messages.map(({ content }) => content), ['card', '2', '3', '4', '5', '6', 'Story.', 'Ask']);
+    const request = resultsRequestCreate('<thinking>hm</thinking>\nStory.\n```\nGold: 5\n```\n```ara-json\n{"events":[', { prompt: 'After {text_result_first_line}', schema: { name: 's' }, generate_data, prefill: { content: 'Sure:' }, review: { reasoning_effort: 'high' } });
+    assert.deepEqual(request.messages.map(({ content }) => content), ['card', '2', '3', '4', '5', '6', 'Story.', 'After Story.']);
     assert.deepEqual([request.stream, request.json_schema, request.reasoning_effort, request.verbosity], [false, { name: 's' }, 'high', 'low']);
     for (const name of ['n', 'stop', 'tools', 'tool_choice', 'assistant_prefill']) {
         assert.equal(name in request, false, name);

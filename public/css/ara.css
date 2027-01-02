@@ -818,6 +818,33 @@ textarea.ara-json {
     overflow-wrap: anywhere;
 }
 
+/* Choices of the results in JSON. The ones in HTML have the style of their card */
+.ara-choices {
+    display: grid;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ara-choices .custom-RPG-choice-option {
+    padding: 8px 12px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ara-choices .custom-RPG-choice-option:is(:hover, :focus-visible) {
+    border-color: var(--SmartThemeQuoteColor);
+}
+
+.ara-choices .custom-RPG-choice-selected {
+    border-color: var(--SmartThemeQuoteColor);
+    font-weight: 700;
+}
+
 /* Keys of the choices, see `choices.js` */
 .ara-choice-keys .last_mes .mes_text {
     counter-reset: ara-choice;

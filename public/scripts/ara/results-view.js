@@ -88,11 +88,21 @@ export function resultsCreate({ events, corrections }, design) {
     return root;
 }
 
+/** What the player can do next. `choices.js` sends the one that's clicked, as the ones that a card writes in HTML */
+const choicesCreate = (choices) => make('div', { className: 'custom-RPG-choices ara-choices' },
+    ...choices.map(text => make('button', { type: 'button', className: 'custom-RPG-choice-option', textContent: text })));
+
+/** After "continue" a message can have more than one group. The others were for the middle of it */
+function choicesKeepLast(message) {
+    const groups = [...message.querySelectorAll('.ara-choices')];
+    groups.slice(0, -1).forEach(group => group.remove());
+}
+
 // # In the messages
 
 /** The design of the open chat */
 let designGet = () => ({});
-/** The JSON of each block, and the element that shows it */
+/** The JSON of each block, and the elements that show it */
 const drawn = new Map();
 
 function draw(code) {
@@ -102,15 +112,14 @@ function draw(code) {
     }
     const text = drawn.get(code)?.text ?? code.textContent;
     const results = resultsRead(text);
-    drawn.get(code)?.element?.remove();
+    drawn.get(code)?.elements.forEach(element => element.remove());
     pre.classList.toggle('ara-drawn', Boolean(results));
     // What can't be read is shown as it is
     pre.classList.toggle('ara-unread', !results);
-    const element = results ? resultsCreate(results, designGet()) : null;
-    if (element) {
-        pre.after(element);
-    }
-    drawn.set(code, { text, element });
+    const elements = results ? [resultsCreate(results, designGet()), ...(results.choices.length > 0 ? [choicesCreate(results.choices)] : [])] : [];
+    pre.after(...elements);
+    choicesKeepLast(code.closest('.mes_text'));
+    drawn.set(code, { text, elements });
 }
 
 /** The design changed, or another chat has its own */

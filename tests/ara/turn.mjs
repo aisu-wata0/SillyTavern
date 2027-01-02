@@ -204,13 +204,23 @@ test('a reply is corrected once, and the next summary prepared', async () => {
 });
 
 test('with a review step, its results replace the ones of the reply', async () => {
-    for (const [options, type] of [[{ review: true }, 'normal'], [{ review: true }, 'swipe'], [{ settings: { always: true, prompt: 'Write the results' } }, 'normal']]) {
+    for (const [options, type] of [[{ review: true }, 'normal'], [{ review: true }, 'swipe'], [{ settings: { always: true, prompt: 'Not this one, the server makes it' }, review: true }, 'normal']]) {
         const { text, results, summaries, requests } = await runBoth({ ...options, type, ai: [REPLY, RESULTS] });
         assert.strictEqual(text, `${STORY}\n${RESULTS.replace('= 8', '= 4')}`);
         assert.deepStrictEqual(results.map(({ replyLast }) => replyLast), [`${STORY}\n${RESULTS}`]);
         assert.strictEqual(summaries, 1);
         assert.deepStrictEqual(requests[1], ['system: Card', 'assistant: Hello', 'user: I attack', `assistant: ${STORY}`, 'user: Write the results']);
     }
+});
+
+test('the review can have choices, alone or with the results', async () => {
+    const CHOICES = '<div class="RPG-choices">\n<div class="RPG-choice-option">Run</div>\n</div>';
+    // Alone, the results that the reply had stay
+    assert.strictEqual((await runBoth({ review: true, ai: [REPLY, CHOICES] })).text, `${CORRECTED}\n${CHOICES}`);
+    const both = await runBoth({ review: true, ai: [`${STORY}\n${CHOICES.replace('Run', 'Old')}`, `${RESULTS}\n${CHOICES}`] });
+    assert.strictEqual(both.text, `${STORY}\n${RESULTS.replace('= 8', '= 4')}\n${CHOICES}`);
+    // Without a prompt of the server there's no review, whatever the settings say
+    assert.strictEqual((await runBoth({ settings: { always: true, prompt: 'Write the results' } })).requests.length, 1);
 });
 
 test('the reasoning of both steps is shown', async () => {

@@ -144,8 +144,24 @@ export function promptComplete(messages, { prefill, planningStr }) {
 /** The AI refused to write it. While it's being written, this can already say it */
 export const replyIsRefused = (text) => text.startsWith('你好') || (text.includes('can\'t continue this') && text.length < 70);
 
-/** The AI refused, or wrote no block of results */
-export const reviewIsRefused = (text) => replyIsRefused(text) || !text.includes('```');
+const hasBlock = (text) => text.includes('```');
+const hasChoices = (text) => /class=["']?[^"'>]*RPG-choice-option/.test(text);
+
+/** The AI refused, or wrote neither a block of results nor choices */
+export const reviewIsRefused = (text) => replyIsRefused(text) || (!hasBlock(text) && !hasChoices(text));
+
+/** The reply with the answer of the review, that replaces what the reply already had of the same. `story` is the reply without results */
+export function reviewJoin(reply, { story }, answer) {
+    const start = hasBlock(answer) ? story : reply;
+    const kept = hasChoices(answer) ? start.replace(/\n*<div class=["']?RPG-choices["']?>[\s\S]*?<\/div>\s*<\/div>/g, '') : start;
+    return `${kept}\n${answer}`;
+}
+
+/** A question about the reply, with its first line in the places that ask for it */
+export function questionFill(question, reply) {
+    const line = lineFirst(reply);
+    return textFill(textFill(question, 'text_result_first_line.slice', line.slice(0, 20).trim()), 'text_result_first_line', line);
+}
 
 export const thinkingRemove = (text) => text.replace(/<Thinking>[\s\S]*?<\/Thinking>\n*/gi, '');
 
@@ -153,25 +169,23 @@ export const thinkingRemove = (text) => text.replace(/<Thinking>[\s\S]*?<\/Think
 export const resultsRemove = (text) => text.replace(/\n*```[\s\S]*?```/g, '').replace(/\n*`[^`]*`/g, '');
 
 /**
- * The second request to the AI, that only asks for the results of its reply. Null if neither the card nor the settings have a prompt for it.
+ * The second request to the AI, that only asks for the results of its reply and for choices. Null without a prompt.
  * @param {string} reply
  * @param {object} info
  * @param {object[]} info.messages Of SillyTavern, before the game server changed them
  * @param {object} info.generate_data Request of the reply
- * @param {string} [info.reviewPrompt] Of the card
+ * @param {string} [info.reviewPrompt] The game server makes it, from the card and the settings. Empty if there's no review
  * @param {object} info.review The settings
  * @param {object?} info.prefill
  * @returns {{ story: string, request: object }?} `story` is the reply without its results, the new ones go after it
  */
 export function reviewCreate(reply, { messages, generate_data, reviewPrompt, review = {}, prefill }) {
-    const prompt = reviewPrompt || (review.always && review.prompt);
-    if (!prompt) {
+    if (!reviewPrompt) {
         return null;
     }
     const story = resultsRemove(reply);
     const storyRead = thinkingRemove(story);
-    const line = lineFirst(storyRead);
-    const question = textFill(textFill(prompt, 'text_result_first_line.slice', line.slice(0, 20).trim()), 'text_result_first_line', line);
+    const question = questionFill(reviewPrompt, storyRead);
 
     // Only the instructions of the player. The ones of the card are in the messages of the game server
     const last = messages.at(-1);
