@@ -4,7 +4,7 @@ import yaml from 'yaml';
 import color from 'chalk';
 import _ from 'lodash';
 import { serverDirectory } from './server-directory.js';
-import { keyToEnv, setConfigFilePath } from './util.js';
+import { keyToEnv, setConfigFilePath, stringToBool } from './util.js';
 
 const keyMigrationMap = [
     {
@@ -134,6 +134,14 @@ const keyMigrationMap = [
         newKey: 'sso.authentikAuth',
         migrate: (value) => value,
     },
+    {
+        // The old default was false, so a stored value does not tell a choice from the default.
+        // Every config moves to "auto" once; an environment variable is set on purpose and keeps its value.
+        oldKey: 'privateAddressWhitelist.enabled',
+        newKey: 'privateAddressWhitelist.mode',
+        migrate: () => 'auto',
+        migrateEnv: (value) => value,
+    },
 ];
 
 /**
@@ -175,13 +183,13 @@ export function addMissingConfigValues(configPath) {
 
         // Migrate old keys to new keys
         const migratedKeys = [];
-        for (const { oldKey, newKey, migrate, remove } of keyMigrationMap) {
+        for (const { oldKey, newKey, migrate, migrateEnv, remove } of keyMigrationMap) {
             // Migrate environment variables
             const oldEnvKey = keyToEnv(oldKey);
             const newEnvKey = keyToEnv(newKey);
             if (process.env[oldEnvKey] && !process.env[newEnvKey]) {
                 const oldValue = process.env[oldEnvKey];
-                const newValue = migrate(oldValue);
+                const newValue = (migrateEnv ?? migrate)(stringToBool(oldValue));
                 process.env[newEnvKey] = newValue;
                 delete process.env[oldEnvKey];
                 console.warn(color.yellow(`Warning: Using a deprecated environment variable: ${oldEnvKey}. Please use ${newEnvKey} instead.`));

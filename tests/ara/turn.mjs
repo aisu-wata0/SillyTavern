@@ -39,7 +39,7 @@ async function run({
 }) {
     const controller = new AbortController();
     const stop = () => controller.abort(STOP);
-    const seen = { changes: [], opened: [], results: [], summaries: 0, downloads: [], errors: [], toasts: [], requests: [], sent: [], prompts: [], shown: [], aborted: 0, asked: 0 };
+    const seen = { changes: [], opened: [], results: [], summaries: 0, downloads: [], errors: [], official: [], toasts: [], requests: [], sent: [], prompts: [], shown: [], aborted: 0, asked: 0 };
     const answers = [...ai];
     /** Fails when it's aborted, as the browser does */
     const abortable = (signal, value) => new Promise((resolve, reject) => {
@@ -90,12 +90,12 @@ async function run({
             if (stopAt === `${name} half`) {
                 stop();
             }
-            const { text, reasoning, tool } = answer;
-            const data = format ? format(text, reasoning) : { choices: [{ message: { content: text, reasoning, tool_calls: tool ? [{}] : undefined } }] };
+            const { text, reasoning, tool, finish } = answer;
+            const data = format ? format(text, reasoning) : { choices: [{ message: { content: text, reasoning, tool_calls: tool ? [{}] : undefined }, finish_reason: finish }] };
             return { ok: true, json: () => abortable(init.signal, data) };
         }
         const half = Math.ceil(answer.text.length / 2);
-        const chunks = [{ text: answer.text.slice(0, half), reasoning: answer.reasoning }, { text: answer.text.slice(half), tool: answer.tool }];
+        const chunks = [{ text: answer.text.slice(0, half), reasoning: answer.reasoning }, { text: answer.text.slice(half), tool: answer.tool, choices: [{ finish_reason: answer.finish }] }];
         streams.push({
             read: async () => {
                 if (stopAt === `${name} half` && chunks.length === 1) {
@@ -142,10 +142,12 @@ async function run({
     const messages = chat ?? [{ role: 'system', content: 'Card' }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'I attack' }];
     const env = {
         ...ofPage, turnStart, fetch, extractReasoningFromData, event_types: {}, eventSource: { emit: async () => { } },
+        // The warnings of SillyTavern itself
+        toastr: { warning: (text) => seen.official.push(text) }, power_user: { auto_continue: {} },
         getChatCompletionModel: () => 'model', saveLogprobsForActiveMessage() { }, delay: async () => { }, t: String.raw,
         createGenerationParameters: async (_settings, _model, _type, messages) => ({ generate_data: { ...extraData, messages, stream }, stream, canMultiSwipe: false }),
     };
-    const send = new Function(...Object.keys(env), `${takeFunction(source, 'sendOpenAIRequest')}\nreturn sendOpenAIRequest;`)(...Object.values(env));
+    const send = new Function(...Object.keys(env), `${['getReplyStopReason', 'warnAboutEarlyStop', 'sendOpenAIRequest'].map(name => takeFunction(source, name)).join('\n')}\nreturn sendOpenAIRequest;`)(...Object.values(env));
 
     // As Generate and StreamingProcessor of script.js do
     const first = type === 'continue' ? shown + ' ' : '';
@@ -643,4 +645,24 @@ test('a refused reply ends the stream without an error, and only with the RPG on
     assert.deepStrictEqual([on.failed, on.aborted, on.results.length], [null, 1, 0]);
     const off = await run({ stream: true, ai, enabled: false });
     assert.deepStrictEqual([off.failed, off.aborted, off.text], [null, 0, ai[0]]);
+});
+
+test('SillyTavern says once that a reply was cut by its limit, and only for the reply', async () => {
+    const CUT = { text: REPLY, finish: 'length' };
+    const data = { max_tokens: 300 };
+    const both = async (options) => {
+        const seen = [];
+        for (const stream of [true, false]) {
+            const { official, toasts } = await run({ data, ...options, stream });
+            seen.push({ official: official.map(text => /300 tokens/.test(String(text))), toasts: toasts.length });
+        }
+        assert.deepStrictEqual(seen[0], seen[1]);
+        return seen[0].official;
+    };
+    assert.deepStrictEqual(await both({ ai: [CUT] }), [true]);
+    assert.deepStrictEqual(await both({ ai: [CUT], enabled: false }), [true]);
+    // The request for the results isn't the reply
+    assert.deepStrictEqual(await both({ ai: [CUT, { text: RESULTS, finish: 'length' }], review: true }), [true]);
+    assert.deepStrictEqual(await both({ ai: [{ text: REPLY, finish: 'stop' }, { text: RESULTS, finish: 'length' }], review: true }), []);
+    assert.deepStrictEqual(await both({ ai: [CUT], type: 'quiet' }), []);
 });

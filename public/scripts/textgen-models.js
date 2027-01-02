@@ -30,79 +30,137 @@ const OPENROUTER_PROVIDERS = [
     // Their docs no longer displays the list, which had "super dead" ones at top, thankfully gone from /v1/providers
     'AI21',
     'AionLabs',
-    'Alibaba',
     'AkashML',
+    'Alibaba',
     'Amazon Bedrock',
     'Amazon Nova',
     'Ambient',
+    'Ant Digital',
     'Anthropic',
+    'Anyscale',
     'Arcee AI',
+    'AssemblyAI',
     'AtlasCloud',
     'Avian',
     'Azure',
     'Baidu',
     'BaseTen',
     'Black Forest Labs',
+    'Celeris',
     'Cerebras',
     'Chutes',
     'Cirrascale',
     'Clarifai',
+    'Claude Platform on AWS',
     'Cloudflare',
     'Cohere',
+    'Confidential AI',
+    'CoreWeave',
+    'Cosine',
+    'Crucible',
     'Crusoe',
+    'Darkbloom',
+    'Databricks',
+    'Decart',
+    'Deepgram',
     'DeepInfra',
     'DeepSeek',
     'DekaLLM',
+    'DigitalOcean',
+    'Doubleword',
+    'ElevenLabs',
     'FakeProvider',
     'Featherless',
     'Fireworks',
+    'Fish Audio',
     'Friendli',
     'GMICloud',
     'Google',
     'Google AI Studio',
     'Groq',
+    'HeyGen',
     'Hyperbolic',
     'Inception',
     'Inceptron',
+    'Inferact vLLM',
     'InferenceNet',
     'Infermatic',
     'Inflection',
+    'Inworld',
     'Io Net',
     'Ionstream',
+    'Juice',
+    'Krea',
+    'KT',
+    'LangChain',
     'Liquid',
+    'Makora',
     'Mancer 2',
     'Mara',
+    'Meta',
     'Minimax',
     'Mistral',
+    'Modal',
     'ModelRun',
     'Modular',
     'Moonshot AI',
     'Morph',
-    'NCompass',
+    'Near AI',
     'Nebius',
+    'Nex AGI',
     'NextBit',
     'Novita',
+    'Nscale',
     'Nvidia',
+    'Ollama',
     'OpenAI',
     'OpenInference',
+    'Ornn',
+    'Parallel',
     'Parasail',
+    'Pareto Inference',
+    'ParetoAlpha',
+    'Particle AI',
+    'Pearl Research',
+    'Perceptron',
     'Perplexity',
     'Phala',
+    'Poolside',
+    'PrimaLabs',
+    'PrimeIntellect',
+    'Quiver',
     'Recraft',
+    'Recursive',
+    'Reflection',
     'Reka',
     'Relace',
+    'Respan',
+    'River',
+    'Runway',
+    'Sail Research',
+    'Sakana AI',
     'SambaNova',
+    'ScaleDown',
     'Seed',
     'SiliconFlow',
     'Sourceful',
+    'Speechify',
     'Stealth',
     'StepFun',
     'StreamLake',
+    'Subquadratic',
     'Switchpoint',
+    'Tencent',
+    'Tenstorrent',
+    'Thinking Machines',
+    'Tinfoil',
     'Together',
+    'TypeSafe',
+    'Unbiased',
     'Upstage',
     'Venice',
-    'WandB',
+    'VoyageAI by MongoDB',
+    'Wafer',
     'xAI',
     'Xiaomi',
     'Z.AI',
@@ -114,6 +172,14 @@ const OPENROUTER_PROVIDERS = [
  * @type {{id: string, label: string}[]}
  */
 const NANOGPT_PROVIDERS = [
+    {
+        'id': 'aionlabs',
+        'label': 'Aion',
+    },
+    {
+        'id': 'aoru',
+        'label': 'Aoru AI',
+    },
     {
         'id': 'akash',
         'label': 'Akash',
@@ -127,8 +193,20 @@ const NANOGPT_PROVIDERS = [
         'label': 'Ambient',
     },
     {
+        'id': 'anthropic',
+        'label': 'Anthropic',
+    },
+    {
         'id': 'arliai',
         'label': 'ArliAI',
+    },
+    {
+        'id': 'aster',
+        'label': 'Aster',
+    },
+    {
+        'id': 'aster-fast',
+        'label': 'Aster Fast',
     },
     {
         'id': 'atlascloud',
@@ -159,16 +237,20 @@ const NANOGPT_PROVIDERS = [
         'label': 'Chutes',
     },
     {
-        'id': 'clarifai',
-        'label': 'Clarifai',
-    },
-    {
         'id': 'cloudflare',
         'label': 'Cloudflare',
     },
     {
+        'id': 'coreweave',
+        'label': 'CoreWeave',
+    },
+    {
         'id': 'crusoe',
         'label': 'Crusoe',
+    },
+    {
+        'id': 'decart',
+        'label': 'Decart',
     },
     {
         'id': 'dekallm',
@@ -179,28 +261,252 @@ const NANOGPT_PROVIDERS = [
         'label': 'DeepInfra',
     },
     {
+        'id': 'deepinfra-flex',
+        'label': 'DeepInfra Flex',
+    },
+    {
         'id': 'deepseek',
         'label': 'DeepSeek',
+    },
+    {
+        'id': 'darkbloom',
+        'label': 'Darkbloom',
+    },
+    {
+        'id': 'engy',
+        'label': 'EngyAI',
     },
     {
         'id': 'fireworks',
         'label': 'Fireworks',
     },
     {
+        'id': 'fireworks-fast',
+        'label': 'Fireworks Fast',
+    },
+    {
         'id': 'friendli',
         'label': 'Friendli',
+    },
+    {
+        'id': 'gerra',
+        'label': 'Gerra',
+    },
+    {
+        'id': 'ionos',
+        'label': 'IONOS',
+    },
+    {
+        'id': 'gonkaai',
+        'label': 'Gonka24',
+    },
+    {
+        'id': 'netra',
+        'label': 'Netra Runtime',
+    },
+    {
+        'id': 'hyperfusion',
+        'label': 'Hyperfusion',
+    },
+    {
+        'id': 'entrim',
+        'label': 'Entrim',
+    },
+    {
+        'id': 'unrestricted',
+        'label': 'Unrestricted',
+    },
+    {
+        'id': 'runanywhere',
+        'label': 'RunAnywhere (Wally)',
+    },
+    {
+        'id': 'runanywhere-fast',
+        'label': 'RunAnywhere Fast (Wally)',
+    },
+    {
+        'id': 'abliteratedllm',
+        'label': 'AbliteratedLLM',
+    },
+    {
+        'id': 'pearl',
+        'label': 'Pearl Research (direct ZDR)',
+    },
+    {
+        'id': 'creekside',
+        'label': 'Creekside Compute',
+    },
+    {
+        'id': 'coralbricks',
+        'label': 'CoralBricks',
+    },
+    {
+        'id': 'coralbricks-standard',
+        'label': 'CoralBricks Standard',
+    },
+    {
+        'id': 'coralbricks-value',
+        'label': 'CoralBricks Value',
+    },
+    {
+        'id': 'orcarouter',
+        'label': 'OrcaRouter',
+    },
+    {
+        'id': 'autoloops',
+        'label': 'Autoloops',
     },
     {
         'id': 'gmicloud',
         'label': 'GMICloud',
     },
     {
-        'id': 'lilac',
-        'label': 'Lilac',
+        'id': 'river',
+        'label': 'River',
+    },
+    {
+        'id': 'nex-agi',
+        'label': 'Nex AGI',
+    },
+    {
+        'id': 'anyscale',
+        'label': 'AnyScale',
+    },
+    {
+        'id': 'confidential-ai',
+        'label': 'Confidential AI',
+    },
+    {
+        'id': 'cohere',
+        'label': 'Cohere',
+    },
+    {
+        'id': 'makora',
+        'label': 'Makora',
+    },
+    {
+        'id': 'pearl-research',
+        'label': 'Pearl Research',
+    },
+    {
+        'id': 'inferact',
+        'label': 'Inferact',
+    },
+    {
+        'id': 'kt',
+        'label': 'KT',
+    },
+    {
+        'id': 'aptos',
+        'label': 'Aptos Labs',
+    },
+    {
+        'id': 'arnict',
+        'label': 'Arnict',
+    },
+    {
+        'id': 'kitani',
+        'label': 'Kitani',
+    },
+    {
+        'id': 'lucidity',
+        'label': 'Lucidity',
+    },
+    {
+        'id': 'sable',
+        'label': 'Sable',
+    },
+    {
+        'id': 'publicai',
+        'label': 'Public AI',
+    },
+    {
+        'id': 'munito',
+        'label': 'Munito',
+    },
+    {
+        'id': 'discretestack',
+        'label': 'DiscreteStack',
+    },
+    {
+        'id': 'mango',
+        'label': 'Mango Inference',
+    },
+    {
+        'id': 'asari',
+        'label': 'Asari AI',
+    },
+    {
+        'id': 'asari-flex',
+        'label': 'Asari AI Flex',
+    },
+    {
+        'id': 'cambrian',
+        'label': 'Cambrian',
+    },
+    {
+        'id': 'valfather',
+        'label': 'Valfather',
+    },
+    {
+        'id': 'qufas',
+        'label': 'Qufas AI',
+    },
+    {
+        'id': 'fiftyx',
+        'label': '50X',
+    },
+    {
+        'id': 'primaera',
+        'label': 'Prima Era',
+    },
+    {
+        'id': 'inworld',
+        'label': 'Inworld',
+    },
+    {
+        'id': 'routerhub',
+        'label': 'RouterHub',
+    },
+    {
+        'id': 'minima',
+        'label': 'Minima',
+    },
+    {
+        'id': 'openscale',
+        'label': 'OpenScale',
+    },
+    {
+        'id': 'empiriolabs',
+        'label': 'EmpirioLabs AI',
+    },
+    {
+        'id': 'heabsy',
+        'label': 'Heabsy',
+    },
+    {
+        'id': 'scx',
+        'label': 'SCX (Global)',
+    },
+    {
+        'id': 'scx-eu',
+        'label': 'SCX (EU only)',
+    },
+    {
+        'id': 'scx-fast',
+        'label': 'SCX Fast',
     },
     {
         'id': 'google',
-        'label': 'Google',
+        'label': 'Google Vertex',
+    },
+    {
+        'id': 'googlenative',
+        'label': 'Google AI Studio',
+    },
+    {
+        'id': 'greenference',
+        'label': 'Greenference',
     },
     {
         'id': 'groq',
@@ -212,11 +518,15 @@ const NANOGPT_PROVIDERS = [
     },
     {
         'id': 'ionet',
-        'label': 'Io Net',
+        'label': 'io.net',
     },
     {
         'id': 'inceptron',
         'label': 'Inceptron',
+    },
+    {
+        'id': 'inference-net',
+        'label': 'InferenceNet',
     },
     {
         'id': 'mancer',
@@ -231,8 +541,28 @@ const NANOGPT_PROVIDERS = [
         'label': 'MegaNova',
     },
     {
+        'id': 'meta',
+        'label': 'Meta',
+    },
+    {
+        'id': 'mixlayer',
+        'label': 'Mixlayer',
+    },
+    {
         'id': 'minimax',
         'label': 'MiniMax',
+    },
+    {
+        'id': 'mistral',
+        'label': 'Mistral',
+    },
+    {
+        'id': 'modal',
+        'label': 'Modal',
+    },
+    {
+        'id': 'modal-fast',
+        'label': 'Modal Fast',
     },
     {
         'id': 'modelrun',
@@ -247,6 +577,10 @@ const NANOGPT_PROVIDERS = [
         'label': 'Morph',
     },
     {
+        'id': 'morph-fast',
+        'label': 'Morph Fast',
+    },
+    {
         'id': 'ncompass',
         'label': 'NCompass',
     },
@@ -256,11 +590,19 @@ const NANOGPT_PROVIDERS = [
     },
     {
         'id': 'neuralwatt',
-        'label': 'Neuralwatt',
+        'label': 'NeuralWatt',
+    },
+    {
+        'id': 'neuralwatt-fast',
+        'label': 'NeuralWatt Fast',
+    },
+    {
+        'id': 'neuralwatt-flex',
+        'label': 'NeuralWatt Flex',
     },
     {
         'id': 'tensorix',
-        'label': 'Tensorix',
+        'label': 'TensorX',
     },
     {
         'id': 'nextbit',
@@ -271,16 +613,100 @@ const NANOGPT_PROVIDERS = [
         'label': 'Novita',
     },
     {
+        'id': 'openai',
+        'label': 'OpenAI',
+    },
+    {
+        'id': 'ollama',
+        'label': 'Ollama',
+    },
+    {
+        'id': 'particle',
+        'label': 'Particle AI',
+    },
+    {
         'id': 'parasail',
         'label': 'Parasail',
+    },
+    {
+        'id': 'parasail-fast',
+        'label': 'Parasail Fast',
+    },
+    {
+        'id': 'pareto',
+        'label': 'Pareto Inference',
+    },
+    {
+        'id': 'ormiston',
+        'label': 'Ormiston Special Computing',
+    },
+    {
+        'id': 'astorias',
+        'label': 'Astorias',
+    },
+    {
+        'id': 'tokenwatt',
+        'label': 'TokenWatt',
     },
     {
         'id': 'phala',
         'label': 'Phala',
     },
     {
+        'id': 'plubo',
+        'label': 'Plubo AI',
+    },
+    {
+        'id': 'primalabs',
+        'label': 'PrimaLabs',
+    },
+    {
+        'id': 'primeintellect',
+        'label': 'PrimeIntellect',
+    },
+    {
+        'id': 'pokee',
+        'label': 'Pokee',
+    },
+    {
+        'id': 'abliteration',
+        'label': 'Abliteration.ai',
+    },
+    {
         'id': 'redpill',
         'label': 'Redpill',
+    },
+    {
+        'id': 'reka',
+        'label': 'Reka',
+    },
+    {
+        'id': 'relace',
+        'label': 'Relace',
+    },
+    {
+        'id': 'runware',
+        'label': 'Runware',
+    },
+    {
+        'id': 'sailresearch-asap',
+        'label': 'Sail Research (ASAP)',
+    },
+    {
+        'id': 'sailresearch-priority',
+        'label': 'Sail Research (Priority)',
+    },
+    {
+        'id': 'sailresearch-standard',
+        'label': 'Sail Research (Standard)',
+    },
+    {
+        'id': 'nodecode',
+        'label': 'Nodecode',
+    },
+    {
+        'id': 'lyber',
+        'label': 'Lyber',
     },
     {
         'id': 'sambanova',
@@ -299,12 +725,20 @@ const NANOGPT_PROVIDERS = [
         'label': 'StreamLake',
     },
     {
+        'id': 'tencent',
+        'label': 'Tencent Cloud',
+    },
+    {
         'id': 'tinfoil',
         'label': 'Tinfoil',
     },
     {
         'id': 'together',
         'label': 'Together',
+    },
+    {
+        'id': 'uomi',
+        'label': 'Uomi',
     },
     {
         'id': 'venice',
@@ -315,12 +749,28 @@ const NANOGPT_PROVIDERS = [
         'label': 'Weights & Biases',
     },
     {
+        'id': 'wafer',
+        'label': 'Wafer',
+    },
+    {
+        'id': 'wafer-us',
+        'label': 'Wafer US',
+    },
+    {
+        'id': 'xai',
+        'label': 'SpaceXAI',
+    },
+    {
         'id': 'xiaomi',
         'label': 'Xiaomi',
     },
     {
         'id': 'zai',
         'label': 'Z.AI',
+    },
+    {
+        'id': 'zenmux',
+        'label': 'ZenMux',
     },
 ];
 
@@ -598,15 +1048,37 @@ export function loadGenericModels(data) {
         return;
     }
 
-    data.sort((a, b) => a.id.localeCompare(b.id));
+    const models = data
+        .filter(model => model && typeof model.id === 'string' && model.id.length > 0)
+        .sort((a, b) => a.id.localeCompare(b.id));
+
     const dataList = $('#generic_model_fill');
     dataList.empty();
 
-    for (const model of data) {
+    const modelSelect = $('#generic_model_select');
+    modelSelect.empty();
+    modelSelect.append($('<option>', { value: '' }));
+
+    for (const model of models) {
         const option = document.createElement('option');
         option.value = model.id;
         option.text = model.id;
         dataList.append(option);
+
+        const selectOption = document.createElement('option');
+        selectOption.value = model.id;
+        selectOption.text = model.id;
+        selectOption.selected = model.id === textgen_settings.generic_model;
+        modelSelect.append(selectOption);
+    }
+
+    // Keep free-text entry for IDs that are not in the /v1/models list
+    if (textgen_settings.generic_model && !models.find(x => x.id === textgen_settings.generic_model)) {
+        modelSelect.append($('<option>', {
+            value: textgen_settings.generic_model,
+            text: textgen_settings.generic_model,
+            selected: true,
+        }));
     }
 }
 
@@ -1039,6 +1511,13 @@ function onLlamaCppModelSelect() {
     $('#api_button_textgenerationwebui').trigger('click');
 }
 
+function onGenericModelSelect() {
+    const modelId = String($('#generic_model_select').val() ?? '');
+    textgen_settings.generic_model = modelId;
+    $('#generic_model_textgenerationwebui').val(modelId);
+    $('#api_button_textgenerationwebui').trigger('click');
+}
+
 function onOpenRouterModelSelect() {
     const modelId = String($('#openrouter_model').val());
     textgen_settings.openrouter_model = modelId;
@@ -1173,7 +1652,7 @@ async function downloadOllamaModel() {
         const serverUrl = textgen_settings.server_urls[textgen_types.OLLAMA];
 
         if (!serverUrl) {
-            toastr.info('Please connect to an Ollama server first.');
+            toastr.info(t`Please connect to an Ollama server first.`);
             return;
         }
 
@@ -1185,7 +1664,7 @@ async function downloadOllamaModel() {
             return;
         }
 
-        toastr.info('Download may take a while, please wait...', 'Working on it');
+        toastr.info(t`Download may take a while, please wait...`, 'Working on it');
 
         const response = await fetch('/api/backends/text-completions/ollama/download', {
             method: 'POST',
@@ -1201,11 +1680,11 @@ async function downloadOllamaModel() {
         }
 
         // Force refresh the model list
-        toastr.success('Download complete. Please select the model from the dropdown.');
+        toastr.success(t`Download complete. Please select the model from the dropdown.`);
         $('#api_button_textgenerationwebui').trigger('click');
     } catch (err) {
         console.error(err);
-        toastr.error('Failed to download Ollama model. Please try again.');
+        toastr.error(t`Failed to download Ollama model. Please try again.`);
     }
 }
 
@@ -1214,7 +1693,7 @@ async function downloadTabbyModel() {
         const serverUrl = textgen_settings.server_urls[textgen_types.TABBY];
 
         if (online_status === 'no_connection' || !serverUrl) {
-            toastr.info('Please connect to a TabbyAPI server first.');
+            toastr.info(t`Please connect to a TabbyAPI server first.`);
             return;
         }
 
@@ -1228,12 +1707,12 @@ async function downloadTabbyModel() {
 
         const repoId = downloadHtml.find('input[name="hf_repo_id"]').val().toString();
         if (!repoId) {
-            toastr.error('A HuggingFace repo ID must be provided. Skipping Download.');
+            toastr.error(t`A HuggingFace repo ID must be provided. Skipping Download.`);
             return;
         }
 
         if (repoId.split('/').length !== 2) {
-            toastr.error('A HuggingFace repo ID must be formatted as Author/Name. Please try again.');
+            toastr.error(t`A HuggingFace repo ID must be formatted as Author/Name. Please try again.`);
             return;
         }
 
@@ -1255,7 +1734,7 @@ async function downloadTabbyModel() {
         params.api_server = serverUrl;
         params.api_type = textgen_settings.type;
 
-        toastr.info('Downloading. Check the Tabby console for progress reports.');
+        toastr.info(t`Downloading. Check the Tabby console for progress reports.`);
 
         const response = await fetch('/api/backends/text-completions/tabby/download', {
             method: 'POST',
@@ -1264,16 +1743,16 @@ async function downloadTabbyModel() {
         });
 
         if (response.status === 403) {
-            toastr.error('The provided key has invalid permissions. Please use an admin key for downloading.');
+            toastr.error(t`The provided key has invalid permissions. Please use an admin key for downloading.`);
             return;
         } else if (!response.ok) {
             throw new Error(response.statusText);
         }
 
-        toastr.success('Download complete.');
+        toastr.success(t`Download complete.`);
     } catch (err) {
         console.error(err);
-        toastr.error('Failed to download HuggingFace model in TabbyAPI. Please try again.');
+        toastr.error(t`Failed to download HuggingFace model in TabbyAPI. Please try again.`);
     }
 }
 
@@ -1356,6 +1835,7 @@ export function initTextGenModels() {
     $('#tabby_download_model').on('click', downloadTabbyModel);
     $('#tabby_model').on('change', onTabbyModelSelect);
     $('#llamacpp_model').on('change', onLlamaCppModelSelect);
+    $('#generic_model_select').on('change', onGenericModelSelect);
     $('#featherless_model').on('change', () => onFeatherlessModelSelect(String($('#featherless_model').val())));
 
     const providersSelect = $('.openrouter_providers');
@@ -1404,6 +1884,13 @@ export function initTextGenModels() {
         });
         $('#llamacpp_model').select2({
             placeholder: t`[Currently loaded]`,
+            searchInputPlaceholder: t`Search models...`,
+            searchInputCssClass: 'text_pole',
+            width: '100%',
+            allowClear: true,
+        });
+        $('#generic_model_select').select2({
+            placeholder: t`Select a model`,
             searchInputPlaceholder: t`Search models...`,
             searchInputCssClass: 'text_pole',
             width: '100%',

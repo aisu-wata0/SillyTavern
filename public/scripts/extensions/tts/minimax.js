@@ -2,6 +2,7 @@ import { getPreviewString, initVoiceMap, saveTtsProviderSettings } from './index
 import { event_types, eventSource, getRequestHeaders } from '../../../script.js';
 import { SECRET_KEYS, secret_state } from '../../secrets.js';
 import { getBase64Async } from '../../utils.js';
+import { t } from '../../i18n.js';
 
 export { MiniMaxTtsProvider };
 
@@ -54,10 +55,6 @@ class MiniMaxTtsProvider {
                 <div id="api_key_minimax" class="menu_button menu_button_icon manage-api-keys" data-key="api_key_minimax">
                     <i class="fa-solid fa-key"></i>
                     <span>Click to set API Key</span>
-                </div>
-                <div id="minimax_group_id" class="menu_button menu_button_icon manage-api-keys" data-key="minimax_group_id">
-                    <i class="fa-solid fa-key"></i>
-                    <span>Click to set Group ID</span>
                 </div>
             </div>
             <div class="tts_block">
@@ -173,9 +170,8 @@ class MiniMaxTtsProvider {
 
     constructor() {
         this.handler = async function (/** @type {string} */ key) {
-            if (![SECRET_KEYS.MINIMAX, SECRET_KEYS.MINIMAX_GROUP_ID].includes(key)) return;
+            if (key !== SECRET_KEYS.MINIMAX) return;
             $('#api_key_minimax').toggleClass('success', !!secret_state[SECRET_KEYS.MINIMAX]);
-            $('#minimax_group_id').toggleClass('success', !!secret_state[SECRET_KEYS.MINIMAX_GROUP_ID]);
             await this.onRefreshClick();
         }.bind(this);
     }
@@ -207,25 +203,25 @@ class MiniMaxTtsProvider {
         const modelName = $('#minimax_custom_model_name').val().toString().trim();
 
         if (!modelId || !modelName) {
-            toastr.error('Please enter model ID and name');
+            toastr.error(t`Please enter model ID and name`);
             return;
         }
 
         // Check if already exists in custom models
         if (this.settings.customModels.find(m => m.id === modelId)) {
-            toastr.error('Model ID already exists in custom models');
+            toastr.error(t`Model ID already exists in custom models`);
             return;
         }
 
         // Check if conflicts with default models
         if (MiniMaxTtsProvider.defaultModels.find(m => m.id === modelId)) {
-            toastr.error('Model ID conflicts with default model. Please use a different model ID.');
+            toastr.error(t`Model ID conflicts with default model. Please use a different model ID.`);
             return;
         }
 
         // Check if conflicts with default model names
         if (MiniMaxTtsProvider.defaultModels.find(m => m.name === modelName)) {
-            toastr.error('Model name conflicts with default model. Please use a different model name.');
+            toastr.error(t`Model name conflicts with default model. Please use a different model name.`);
             return;
         }
 
@@ -236,7 +232,7 @@ class MiniMaxTtsProvider {
         this.updateCustomModelsDisplay();
         this.updateModelSelect(this.getAllModels());
         saveTtsProviderSettings();
-        toastr.success('Model added successfully');
+        toastr.success(t`Model added successfully`);
     }
 
     removeCustomModel(modelId) {
@@ -245,7 +241,7 @@ class MiniMaxTtsProvider {
         this.updateModelSelect(this.getAllModels());
         saveTtsProviderSettings();
 
-        toastr.success('Model removed successfully');
+        toastr.success(t`Model removed successfully`);
     }
 
     addCustomVoice() {
@@ -254,25 +250,25 @@ class MiniMaxTtsProvider {
         const voiceLang = $('#minimax_custom_voice_lang').val().toString().trim();
 
         if (!voiceName || !voiceId) {
-            toastr.error('Please enter voice name and ID');
+            toastr.error(t`Please enter voice name and ID`);
             return;
         }
 
         // Check if already exists in custom voices
         if (this.settings.customVoices.find(v => v.voice_id === voiceId)) {
-            toastr.error('Voice ID already exists in custom voices');
+            toastr.error(t`Voice ID already exists in custom voices`);
             return;
         }
 
         // Check if conflicts with default voices
         if (MiniMaxTtsProvider.defaultVoices.find(v => v.voice_id === voiceId)) {
-            toastr.error('Voice ID conflicts with default voice. Please use a different voice ID.');
+            toastr.error(t`Voice ID conflicts with default voice. Please use a different voice ID.`);
             return;
         }
 
         // Check if conflicts with default voice names
         if (MiniMaxTtsProvider.defaultVoices.find(v => v.name === voiceName)) {
-            toastr.error('Voice name conflicts with default voice. Please use a different voice name.');
+            toastr.error(t`Voice name conflicts with default voice. Please use a different voice name.`);
             return;
         }
 
@@ -293,7 +289,7 @@ class MiniMaxTtsProvider {
         this.updateCustomVoicesDisplay();
         initVoiceMap(); // Update TTS extension voiceMap
         saveTtsProviderSettings();
-        toastr.success('Voice added successfully');
+        toastr.success(t`Voice added successfully`);
     }
 
     // Remove custom voice
@@ -302,7 +298,7 @@ class MiniMaxTtsProvider {
         this.updateCustomVoicesDisplay();
         initVoiceMap(); // Update TTS extension voiceMap
         saveTtsProviderSettings();
-        toastr.success('Voice removed successfully');
+        toastr.success(t`Voice removed successfully`);
     }
 
     // Helper function to escape HTML
@@ -588,13 +584,12 @@ class MiniMaxTtsProvider {
         }
 
         $('#api_key_minimax').toggleClass('success', !!secret_state[SECRET_KEYS.MINIMAX]);
-        $('#minimax_group_id').toggleClass('success', !!secret_state[SECRET_KEYS.MINIMAX_GROUP_ID]);
         [event_types.SECRET_WRITTEN, event_types.SECRET_DELETED, event_types.SECRET_ROTATED].forEach(event => {
             eventSource.on(event, this.handler);
         });
 
         // Only check ready status when API credentials are available
-        if (secret_state[SECRET_KEYS.MINIMAX] && secret_state[SECRET_KEYS.MINIMAX_GROUP_ID]) {
+        if (secret_state[SECRET_KEYS.MINIMAX]) {
             try {
                 await this.checkReady();
                 console.debug('MiniMax TTS: Settings loaded and ready');
@@ -608,8 +603,8 @@ class MiniMaxTtsProvider {
 
     // Perform a simple readiness check
     async checkReady() {
-        if (!secret_state[SECRET_KEYS.MINIMAX] || !secret_state[SECRET_KEYS.MINIMAX_GROUP_ID]) {
-            const error = new Error('API Key and Group ID are required');
+        if (!secret_state[SECRET_KEYS.MINIMAX]) {
+            const error = new Error('API Key is required');
             console.error('MiniMax TTS checkReady error:', error.message);
             throw error;
         }
@@ -633,7 +628,7 @@ class MiniMaxTtsProvider {
         try {
             await this.updateModelsAndVoices();
             await initVoiceMap(); // Update voice map after refresh
-            toastr.success('MiniMax TTS: Models and voices refreshed successfully');
+            toastr.success(t`MiniMax TTS: Models and voices refreshed successfully`);
         } catch (error) {
             toastr.error(`MiniMax TTS: Failed to refresh - ${error.message}`);
         }
@@ -643,7 +638,7 @@ class MiniMaxTtsProvider {
         try {
             await this.checkReady();
             await initVoiceMap(); // Update voice map after connection
-            toastr.success('MiniMax TTS: Connected successfully');
+            toastr.success(t`MiniMax TTS: Connected successfully`);
             saveTtsProviderSettings();
         } catch (error) {
             toastr.error(`MiniMax TTS: ${error.message}`);
@@ -709,8 +704,8 @@ class MiniMaxTtsProvider {
 
     async fetchTtsVoiceObjects() {
         try {
-            if (!secret_state[SECRET_KEYS.MINIMAX] || !secret_state[SECRET_KEYS.MINIMAX_GROUP_ID]) {
-                console.warn('MiniMax TTS: API Key and Group ID required for fetching voices');
+            if (!secret_state[SECRET_KEYS.MINIMAX]) {
+                console.warn('MiniMax TTS: API Key required for fetching voices');
                 console.warn('Using all available voices (default + custom). Please check your API credentials');
                 return this.getAllVoices();
             }
@@ -775,8 +770,8 @@ class MiniMaxTtsProvider {
     async fetchTtsGeneration(inputText, voiceId, language = null) {
         console.info(`Generating new MiniMax TTS for voice_id ${voiceId}`);
 
-        if (!secret_state[SECRET_KEYS.MINIMAX] || !secret_state[SECRET_KEYS.MINIMAX_GROUP_ID]) {
-            const error = new Error('API Key and Group ID are required');
+        if (!secret_state[SECRET_KEYS.MINIMAX]) {
+            const error = new Error('API Key is required');
             console.error('MiniMax TTS fetchTtsGeneration error:', error.message);
             throw error;
         }
@@ -938,7 +933,7 @@ class MiniMaxTtsProvider {
                     src: this.audioElement.src,
                 });
 
-                toastr.error('Audio playback failed. The audio format may not be supported by your browser.');
+                toastr.error(t`Audio playback failed. The audio format may not be supported by your browser.`);
             };
 
             try {

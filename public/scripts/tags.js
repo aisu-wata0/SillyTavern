@@ -1745,7 +1745,7 @@ function makeTagListDraggable(tagContainer) {
         if (power_user.tag_sort_mode !== tag_sort_mode.MANUAL) {
             power_user.tag_sort_mode = tag_sort_mode.MANUAL;
             $('#tag_sort_mode_select').val(tag_sort_mode.MANUAL);
-            toastr.info('Switched to Manual sorting mode.');
+            toastr.info(t`Switched to Manual sorting mode.`);
         }
 
         // If the order of tags in display has changed, we need to redraw some UI elements. Do it debounced so it doesn't block and you can drag multiple tags.
@@ -1819,13 +1819,13 @@ async function onTagRestoreFileSelect(e) {
     const data = await parseJsonFile(file);
 
     if (!data) {
-        toastr.warning('Empty file data', 'Tag Restore');
+        toastr.warning(t`Empty file data`, 'Tag Restore');
         console.log('Tag restore: File data empty.');
         return;
     }
 
     if (!data.tags || !data.tag_map || !Array.isArray(data.tags) || typeof data.tag_map !== 'object') {
-        toastr.warning('Invalid file format', 'Tag Restore');
+        toastr.warning(t`Invalid file format`, 'Tag Restore');
         console.log('Tag restore: Invalid file format.');
         return;
     }
@@ -1906,13 +1906,13 @@ async function onTagRestoreFileSelect(e) {
     }
 
     if (warnings.length) {
-        toastr.warning('Tags restored with warnings. Check console or click on this message for details.', 'Tag Restore', {
+        toastr.warning(t`Tags restored with warnings. Check console or click on this message for details.`, 'Tag Restore', {
             timeOut: toastr.options.timeOut * 2, // Display double the time
             onclick: () => Popup.show.text('Tag Restore Warnings', `<samp class="justifyLeft">${DOMPurify.sanitize(warnings.join('\n'))}<samp>`, { allowVerticalScrolling: true }),
         });
         console.warn(`TAG RESTORE REPORT\n====================\n${warnings.join('\n')}`);
     } else {
-        toastr.success('Tags restored successfully.', 'Tag Restore');
+        toastr.success(t`Tags restored successfully.`, 'Tag Restore');
     }
 
     $('#tag_view_restore_input').val('');
@@ -1992,7 +1992,7 @@ function onTagCreateClick() {
     printCharactersDebounced();
     saveSettingsDebounced();
 
-    toastr.success('Tag created', 'Create Tag');
+    toastr.success(t`Tag created`, 'Create Tag');
 }
 
 /**
@@ -2289,28 +2289,32 @@ function printViewTagList(tagContainer, empty = true) {
 function removeMissingTagFilters() {
     const tagIds = new Set(tags.map(tag => tag.id));
     const assignedTagIds = new Set(Object.values(tag_map).flat());
-    const openBogusFolderIds = new Set(getOpenBogusFolders().map(tag => tag.id));
-    const isEmptyOpenBogusFolder = (tagId) => openBogusFolderIds.has(tagId) && !assignedTagIds.has(tagId);
+    // Filter lists only print tags that are assigned to at least one entity. A filter on an unassigned
+    // tag therefore has no element to toggle, and "Clear all filters" can't reset it either, because it
+    // works by clicking the printed elements. Drop those filters instead of leaving them stuck.
+    const isUnclearable = (tagId) => !tagIds.has(tagId) || !assignedTagIds.has(tagId);
 
     for (const helper of [groupCandidatesFilter, groupMembersFilter, entitiesFilter]) {
         const { selected, excluded } = helper.getFilterData(FILTER_TYPES.TAG);
+        const storagePrefix = getFilterStorageKey(helper);
         let anyRemoved = false;
 
-        if (Array.isArray(selected)) {
-            for (let i = selected.length - 1; i >= 0; i--) {
-                if (!tagIds.has(selected[i]) || isEmptyOpenBogusFolder(selected[i])) {
-                    selected.splice(i, 1);
-                    anyRemoved = true;
-                }
+        for (const tagIdList of [selected, excluded]) {
+            if (!Array.isArray(tagIdList)) {
+                continue;
             }
-        }
 
-        if (Array.isArray(excluded)) {
-            for (let i = excluded.length - 1; i >= 0; i--) {
-                if (!tagIds.has(excluded[i]) || isEmptyOpenBogusFolder(excluded[i])) {
-                    excluded.splice(i, 1);
-                    anyRemoved = true;
+            for (let i = tagIdList.length - 1; i >= 0; i--) {
+                if (!isUnclearable(tagIdList[i])) {
+                    continue;
                 }
+
+                if (storagePrefix) {
+                    accountStorage.removeItem(`${storagePrefix}_tag_${tagIdList[i]}`);
+                }
+
+                tagIdList.splice(i, 1);
+                anyRemoved = true;
             }
         }
 
@@ -2330,7 +2334,7 @@ function registerTagsSlashCommands() {
      */
     function paraGetTag(tagName, { allowCreate = false } = {}) {
         if (!tagName) {
-            toastr.warning('Tag name must be provided.');
+            toastr.warning(t`Tag name must be provided.`);
             return null;
         }
         let tag = getTag(tagName);

@@ -5,7 +5,9 @@ import ipRegex from 'ip-regex';
 import { decode } from 'html-entities';
 import { readSecret, SECRET_KEYS } from './secrets.js';
 import { trimV1 } from '../util.js';
-import { setAdditionalHeaders } from '../additional-headers.js';
+import { setAdditionalHeadersByType } from '../additional-headers.js';
+import { TEXTGEN_TYPES } from '../constants.js';
+import { getUntrustedRequestAgent } from '../private-request-filter.js';
 
 export const router = express.Router();
 
@@ -282,7 +284,8 @@ router.post('/koboldcpp', async (request, response) => {
             body: JSON.stringify({ q: query }),
         };
 
-        setAdditionalHeaders(request, args, baseUrl);
+        // This route only serves KoboldCpp, so only its key may be attached.
+        setAdditionalHeadersByType(args.headers, TEXTGEN_TYPES.KOBOLDCPP, baseUrl, request.user.directories);
         const result = await fetch(`${baseUrl}/api/extra/websearch`, args);
 
         if (!result.ok) {
@@ -416,8 +419,14 @@ router.post('/visit', async (request, response) => {
                 throw new Error('Invalid port');
             }
 
-            // Reject IP addresses
-            if (ipRegex.v4({ exact: true }).test(urlObj.hostname) || ipRegex.v6({ exact: true }).test(urlObj.hostname)) {
+            // Reject IP addresses. A bracketed IPv6 literal keeps its brackets in URL.hostname.
+            const bareHostname = urlObj.hostname.replace(/^\[|\]$/g, '');
+            if (ipRegex.v4({ exact: true }).test(bareHostname) || ipRegex.v6({ exact: true }).test(bareHostname)) {
+                throw new Error('Invalid hostname');
+            }
+
+            // Reject localhost and .localhost domains to prevent SSRF bypass
+            if (urlObj.hostname === 'localhost' || urlObj.hostname.endsWith('.localhost')) {
                 throw new Error('Invalid hostname');
             }
         } catch (error) {
@@ -427,7 +436,10 @@ router.post('/visit', async (request, response) => {
 
         console.info('Visiting web URL', url);
 
-        const result = await fetch(url, { headers: visitHeaders });
+        // The URL checks above only guard the literal input. The agent enforces the actual network
+        // boundary: it blocks connections to private addresses after DNS resolution, on every redirect
+        // hop, and pins the connection to the validated IP to prevent DNS rebinding.
+        const result = await fetch(url, { headers: visitHeaders, agent: getUntrustedRequestAgent() });
 
         if (!result.ok) {
             console.error(`Visit failed ${result.status} ${result.statusText}`);
