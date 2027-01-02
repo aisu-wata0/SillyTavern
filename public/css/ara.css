@@ -818,14 +818,14 @@ textarea.ara-json {
     overflow-wrap: anywhere;
 }
 
-/* Choices of the results in JSON. The ones in HTML have the style of their card */
-.ara-choices {
+/* Choices. With `:where`, any style of the card wins */
+:where(.mes_text .custom-RPG-choices) {
     display: grid;
     gap: 6px;
     margin-top: 8px;
 }
 
-.ara-choices .custom-RPG-choice-option {
+:where(.mes_text .custom-RPG-choices .custom-RPG-choice-option) {
     padding: 8px 12px;
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 8px;
@@ -836,11 +836,11 @@ textarea.ara-json {
     cursor: pointer;
 }
 
-.ara-choices .custom-RPG-choice-option:is(:hover, :focus-visible) {
+:where(.mes_text .custom-RPG-choices .custom-RPG-choice-option:is(:hover, :focus-visible)) {
     border-color: var(--SmartThemeQuoteColor);
 }
 
-.ara-choices .custom-RPG-choice-selected {
+:where(.mes_text .custom-RPG-choices .custom-RPG-choice-selected) {
     border-color: var(--SmartThemeQuoteColor);
     font-weight: 700;
 }
