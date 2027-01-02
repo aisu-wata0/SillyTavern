@@ -2,6 +2,7 @@
  * A message of the player with the RPG on, from the prompt to the corrected reply. `sendOpenAIRequest` of SillyTavern calls `turnStart` before
  * it asks the AI, and the turn that it returns gets the reply. The steps:
  * 1. The game server makes the prompt (`/prompt`). If the chat is too long it asks for a summary first, see `summaries.js`.
+ *    With the briefing on, the AI is then asked for notes that go in the prompt, see `briefing.js`.
  * 2. SillyTavern asks the AI.
  * 3. If the card or the settings want a review, the AI is asked again, only for the results.
  * 4. The game server reads the results and corrects them (`/resultGet`). It says if the next message needs a summary, which is made meanwhile.
@@ -15,6 +16,7 @@ import { extractReasoningFromData } from '../reasoning.js';
 import { ToolManager } from '../tool-calling.js';
 import { controllerCreateFrom } from './abort.js';
 import { AiError, aiAsk, aiRequest } from './ai-request.js';
+import { briefingMake, notesAdd } from './briefing.js';
 import { captureAddPrompt, captureAddReply, captureAddResult, captureAddReview, captureFinish, captureStart } from './capture.js';
 import { continueGetOptions, continuePrefillIsUsed } from './continue-prefill.js';
 import { errorGetText, logError } from './log.js';
@@ -22,6 +24,7 @@ import { noticeClose, noticeShow, noticesReplyStart } from './notices.js';
 import { loginRequire } from './login.js';
 import { continuedGet, continuePrefillTake, joinGet, prefillFind, promptComplete, reasoningJoin, replyIsRefused, responseAddReasoning, responseSetText, reviewCreate, reviewIsRefused } from './messages-text.js';
 import { configGet, rpgIsOn } from './player-config.js';
+import { presetExclude, presetRemove, presetTextsGet } from './preset-texts.js';
 import { privateFieldsRestore, privateFieldsTake } from './private-fields.js';
 import { resultsAreJson, resultsRequestCreate, schemaRemove, streamHide } from './results-json.js';
 import { serverRequest } from './server.js';
@@ -69,6 +72,15 @@ async function promptGet(generate_data, { type, chat_id, signal, jsonSchema }) {
 }
 
 // # Reply
+
+/** What the requests for the results are made from. The settings can leave out the prompts of the player's preset */
+function reviewGetSource({ messages, generate_data, presetTexts, game }) {
+    if (!configGet().review?.presetExclude) {
+        return { messages, generate_data };
+    }
+    const names = { cardName: generate_data.char_name, charName: game.sheet?.charName ?? game.sheet?.plain?.charName };
+    return { messages: presetRemove(messages, presetTexts), generate_data: presetExclude(generate_data, presetTexts, names) };
+}
 
 /**
  * Tells the player what the game server repaired in the results of a new reply.
@@ -149,7 +161,8 @@ async function resultsAsk(request, signal) {
  * the reply again with its answer. Yields the reply as it is until then. Returns the corrected reply, or null as `resultGet`.
  */
 async function* resultsComplete(sent, turn) {
-    const { signal, capture, continued, generate_data, prefill } = turn;
+    const { signal, capture, continued, prefill } = turn;
+    const { generate_data } = reviewGetSource(turn);
     let game = await resultGet(sent, turn);
     if (!resultsAreMissing(game)) {
         return game?.replyLast ?? null;
@@ -290,7 +303,7 @@ async function* replyFinish(reply, turn, { hasToolCalls }) {
         return;
     }
     // In JSON, the game server says if the AI has to be asked again
-    const review = resultsAreJson(turn.game) ? null : reviewCreate(reply, { ...turn, reviewPrompt: turn.game.reviewPrompt, review: configGet().review });
+    const review = resultsAreJson(turn.game) ? null : reviewCreate(reply, { ...turn, ...reviewGetSource(turn), reviewPrompt: turn.game.reviewPrompt, review: configGet().review });
     const text = review ? yield* reviewRun(reply, review, turn) : reply;
     if (signal.aborted) {
         return;
@@ -388,6 +401,8 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
         return { generate_data, signal, streamWrap: (streamData) => streamData, dataFinish: async (data) => data };
     }
     noticesReplyStart();
+    // Another prompt can be made while this waits
+    const presetTexts = presetTextsGet();
     const capture = captureStart({ type, chat_id, started: generation_started, generate_data });
     let prefill = prefillFind(messages, type);
     let prefillAdd = (data) => data;
@@ -416,13 +431,18 @@ export async function turnStart({ type, messages, generate_data, chat_id, signal
     }
     noticeClose(NOT_SENT);
     const { game } = prompt;
-    const messagesReady = promptComplete(prompt.generate_data.messages, { prefill: type === 'continue' ? null : prefill, planningStr: game.planningStr });
-    const request = prefillAdd({ ...prompt.generate_data, messages: messagesReady });
+    const isContinue = type === 'continue';
+    const prefillLast = isContinue ? null : prefill;
+    const notes = jsonSchema || TYPES_WITHOUT_RESULTS.includes(type) ? null
+        : await briefingMake(prompt.generate_data, { game, presetTexts, prefill: prefillLast, isContinue, chat_id, signal, capture });
+    const messagesReady = promptComplete(prompt.generate_data.messages, { prefill: prefillLast, planningStr: game.planningStr });
+    const messagesWithNotes = notes ? notesAdd(messagesReady, notes, { isContinue, prefill: prefillLast }) : messagesReady;
+    const request = prefillAdd({ ...prompt.generate_data, messages: messagesWithNotes });
     captureAddPrompt(capture, { game, generate_data: request });
 
     const { controller, release } = controllerCreateFrom(signal);
     const turn = {
-        type, messages, chat_id, signal, stream, jsonSchema, game, prefill, capture, release,
+        type, messages, chat_id, signal, stream, jsonSchema, game, prefill, presetTexts, capture, release,
         generate_data: request,
         generate_data_prev: generate_data,
         continued: continuedGet(type, generate_data, chat.at(-1)?.mes),

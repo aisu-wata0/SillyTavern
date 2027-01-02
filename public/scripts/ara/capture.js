@@ -67,6 +67,13 @@ export function captureAddReview(capture, request) {
     return (attempt, text) => { raw[attempt] = text; };
 }
 
+/** The request before the reply, that asks for notes. Returns a function that saves what the AI answers in each attempt */
+export function captureAddBriefing(capture, request) {
+    const raw = [];
+    capture.briefing = { request: requestPick(request), raw };
+    return (attempt, text) => { raw[attempt] = text; };
+}
+
 /** The answer of the game server to the reply. `sent` is what it got */
 export function captureAddResult(capture, { game, sent }) {
     const { replyLast, sheet, repairs, debugInfo } = game ?? {};
@@ -198,6 +205,8 @@ function captureGetFile(capture, message) {
             reasoning: reply?.reasoning || null,
             /** The second request, that asks for the results. `raw` has each answer of it */
             review: capture.review ?? null,
+            /** The request before the reply, that asks for notes. They're in `request` too */
+            briefing: capture.briefing ?? null,
             corrected: result?.replyLast ?? null,
             inChat: message.mes,
         },

@@ -429,9 +429,45 @@ You will be asked at the end to update and revise the <Summary></Summary>, inclu
       always: false,
       /** {text_result_first_line} is the first line of the reply, and {text_result_first_line.slice} its first 20 characters */
       prompt: "",
+      /** Leaves out the prompts of the SillyTavern preset (main prompt, jailbreak and the others that the player wrote). The card, the sheet and the chat stay */
+      presetExclude: false,
       /** How many times it's asked, when the AI refuses or there are no results */
       attempts: 8,
       reasoning_effort: "low",
+      verbosity: "low",
+    },
+
+    /** A request to the AI before each reply: it reads the rules, the sheet and the story, and writes notes that help with the reply. They're
+     * only in the prompt of that reply, not in the chat. It costs one more request, and the reply starts later */
+    briefing: {
+      enabled: false,
+      /** Leaves out the prompts of the SillyTavern preset (main prompt, jailbreak and the others that the player wrote). The card, the sheet and the chat stay */
+      presetExclude: false,
+      /** A card can have its own prompt, `briefingPrompt`. With false, it's always the one below */
+      cardCanOverride: true,
+      /** What is asked. {words} is the limit below */
+      prompt: `[Pause the story. Do not continue it, and do not write results, notifications or a status block now.
+You are the game master, preparing your next reply. Read again the rules of the game, the character sheet, the story so far and the last message of the player. Then write private notes for yourself, that help to write that reply well.]
+
+Write these sections, as short bullet points, and only with what matters for the next reply:
+- **Now:** where everyone is, what is happening, what the player just did or tried, and what is about to happen.
+- **Rules that apply:** the rules, costs, limits and formats of the game that this moment uses, with the exact numbers of the sheet. Say if the player tries something that they can't do or pay, and what should happen then.
+- **Don't forget:** facts, promises, injuries, items, clothes, active effects, open quests, and what each character knows or doesn't know, if it matters now and is easy to miss.
+- **Mechanics to use:** which skills, stats, items, effects or quests can come up naturally in this scene, and how. Only the ones that fit, a quiet moment can have none.
+- **Ideas:** two or three interesting ways for the scene to go that follow from the story, with consequences. Leave the decisions of the player to the player.
+- **Results:** what will probably have to be reported in the results of the reply, if it happens.
+
+Do not invent facts, stats or rules. If the story and the sheet disagree, say it. At most {words} words, without an introduction or an ending.`,
+      /** How the AI gets the notes, in the request of the reply. {notes} are the notes */
+      format: `<private_notes>
+[Your own notes to write the next reply. Use what fits, naturally. Do not quote or mention them, the player can't see them. If they disagree with the rules of the game, the sheet or the story, those are right.]
+{notes}
+</private_notes>`,
+      /** Longest notes. The context has space reserved for them, and much longer ones are cut */
+      words: 300,
+      /** How many times it's asked, when the AI refuses or there's an error. Without notes, the reply is made as usual */
+      attempts: 2,
+      reasoning_effort: "medium",
       verbosity: "low",
     },
 

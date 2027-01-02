@@ -81,6 +81,7 @@ import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from './popup.js';
 import { t } from './i18n.js';
 import { ToolManager } from './tool-calling.js';
 import { accountStorage } from './util/AccountStorage.js';
+import { presetTextsKeep } from './ara/preset-texts.js';
 import { turnStart } from './ara/turn.js';
 import { COMETAPI_IGNORE_PATTERNS, IGNORE_SYMBOL, MEDIA_DISPLAY, MEDIA_TYPE } from './constants.js';
 import { syncNanoGptProvidersForModel, syncOpenRouterProvidersForModel, updateNanoGptProvidersWarning, updateOpenRouterProvidersWarning } from './textgen-models.js';
@@ -1590,6 +1591,11 @@ export async function prepareOpenAIMessages({
             jailbreakPromptOverride,
             type,
         });
+
+        if (!dryRun) {
+            // Absolute RPG Adventure can leave them out of its own requests
+            presetTextsKeep(prompts.collection, { ofPreset: userSettings.prompts ?? [], overridden: prompts.overriddenPrompts, substitute: substituteParams });
+        }
 
         // Fill the chat completion with as much context as the budget allows
         await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples });

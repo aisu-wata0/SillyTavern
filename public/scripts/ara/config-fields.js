@@ -54,9 +54,23 @@ export const SECTIONS = [
         title: 'Review of the results', icon: 'fa-list-check', fields: {
             'review.always': { label: 'For every card', help: 'After each reply, the AI is asked only for its results. Cards that have their own review always do it.' },
             'review.prompt': { label: 'What is asked', help: '{text_result_first_line} is the first line of the reply.' },
+            'review.presetExclude': { label: 'Leave my SillyTavern prompts out', help: 'The main prompt, the jailbreak and the others of your preset aren\'t in this request. The card, the sheet and the chat still are.' },
             'review.attempts': { label: 'Attempts', min: 1, step: 1 },
             'review.reasoning_effort': { label: 'Reasoning effort', type: 'select', options: ['minimal', ...efforts] },
             'review.verbosity': { label: 'Verbosity', type: 'select', options: efforts },
+        },
+    },
+    {
+        title: 'Planning before each reply', icon: 'fa-lightbulb', fields: {
+            'briefing.enabled': { label: 'Plan each reply', help: 'Before each reply, the AI reads the rules, the sheet and the story, and writes private notes that help it to follow the rules, remember things and use the mechanics. They\'re only for that reply, and aren\'t in the chat. It\'s one more request for each reply, that you wait and pay for.' },
+            'briefing.presetExclude': { label: 'Leave my SillyTavern prompts out', help: 'The main prompt, the jailbreak and the others of your preset aren\'t in the request for the notes. The card, the sheet and the chat still are.' },
+            'briefing.cardCanOverride': { label: 'Cards can change what is asked', help: 'A card can have its own prompt for this in its code. Without it, yours is always used.' },
+            'briefing.prompt': { label: 'What is asked', help: '{words} is the number below.' },
+            'briefing.words': { label: 'Longest notes', unit: 'words', min: 50, step: 1, help: 'The prompt has space for them, so longer notes leave less for the chat.' },
+            'briefing.attempts': { label: 'Attempts', min: 1, step: 1, help: 'If all of them fail, the reply is written without notes.' },
+            'briefing.reasoning_effort': { label: 'Reasoning effort', type: 'select', options: ['minimal', ...efforts] },
+            'briefing.verbosity': { label: 'Verbosity', type: 'select', options: efforts },
+            'briefing.format': { label: 'How the AI gets the notes', help: '{notes} are the notes.' },
         },
     },
     {

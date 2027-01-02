@@ -14,7 +14,7 @@ const REVIEW_MESSAGES = 5;
 const isText = (content) => typeof content === 'string';
 
 /** Replaces all of them. The text that replaces isn't a pattern, a story can have "$&" in it */
-const textFill = (text, name, value) => text.replaceAll(`{${name}}`, () => value);
+export const textFill = (text, name, value) => text.replaceAll(`{${name}}`, () => value);
 
 export const lineFirst = (text) => text.split('\n', 1)[0];
 const linesAfterFirst = (text) => text.includes('\n') ? text.slice(text.indexOf('\n') + 1) : '';
@@ -147,7 +147,7 @@ export const replyIsRefused = (text) => text.startsWith('你好') || (text.inclu
 /** The AI refused, or wrote no block of results */
 export const reviewIsRefused = (text) => replyIsRefused(text) || !text.includes('```');
 
-const thinkingRemove = (text) => text.replace(/<Thinking>[\s\S]*?<\/Thinking>\n*/gi, '');
+export const thinkingRemove = (text) => text.replace(/<Thinking>[\s\S]*?<\/Thinking>\n*/gi, '');
 
 /** Without the blocks of results, and without what is between ` ` */
 export const resultsRemove = (text) => text.replace(/\n*```[\s\S]*?```/g, '').replace(/\n*`[^`]*`/g, '');

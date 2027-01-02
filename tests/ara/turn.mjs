@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import * as presetTexts from '../../public/scripts/ara/preset-texts.js';
 import { eventTypes, eventsCreate, pageLoad, storageCreate } from './page.mjs';
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -34,7 +35,7 @@ const STOP = 'Clicked stop button';
  */
 async function run({
     stream, ai = [REPLY], type = 'normal', review = false, jsonSchema = null, stopAt = null, prompt = null, resultFails = false, enabled = true,
-    shown = 'Hello', chat = null, promptAnswer = null, repairs = undefined, correct = null, attempts = 3, retry = '0', format = null, settings = {},
+    shown = 'Hello', chat = null, game = {}, promptAnswer = null, repairs = undefined, correct = null, attempts = 3, retry = '0', format = null, settings = {},
     resultsJson = null, config: extraConfig = {},
     page = {}, data: extraData = {}, debugInfo = undefined,
 }) {
@@ -59,7 +60,7 @@ async function run({
                 stop();
             }
             await abortable(init.signal);
-            return promptAnswer ?? { ok: true, json: async () => prompt ?? { game: { reviewPrompt: review ? 'Write the results' : undefined }, generate_data: structuredClone(body.generate_data) } };
+            return promptAnswer ?? { ok: true, json: async () => prompt ?? { game: { reviewPrompt: review ? 'Write the results' : undefined, ...game }, generate_data: structuredClone(body.generate_data) } };
         }
         if (String(url).endsWith('/resultGet')) {
             const body = JSON.parse(init.body);
@@ -109,7 +110,7 @@ async function run({
         return { ok: true, body: { pipeThrough() { } } };
     };
     Object.assign(globalThis, { fetch });
-    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings }, ...extraConfig, ui: { continuePrefill: page.continuePrefill ?? 'ask' } };
+    const config = { url: 'http://game', request_timeout_ms: 1000, request_result_timeout_ms: 1000, review: { attempts, ...settings }, ...extraConfig, ui: { continuePrefill: page.continuePrefill ?? 'ask' }, ...page.config };
     const ofPage = {
         oai_settings: { continue_postfix: ' ', ...page.oai_settings },
         // Each request reads its own answer
@@ -136,6 +137,7 @@ async function run({
             noticeShow: (type, text, options) => type === 'error' ? seen.errors.push(text) : seen.toasts.push([type, text, options]),
             noticeClose() { }, noticesReplyStart() { },
         },
+        ...(page.presetTexts ? { 'ara/preset-texts.js': { ...presetTexts, presetTextsGet: () => page.presetTexts } } : {}),
         ...page.fakes,
     };
     const { turnStart } = await pageLoad('turn.js', fakes);
@@ -718,5 +720,107 @@ test('the JSON is hidden while it is written, and the stop button keeps the stor
     for (const stream of [true, false]) {
         const { text, results, toasts } = await run({ stream, ...JSON_PROMPT, ai: [STORY, '{"events":[]}'], resultsJson: serverJson, stopAt: 'ai 2' });
         assert.deepStrictEqual([text, results.length, toasts.length], [STORY, 1, 0]);
+    }
+});
+
+// # Leaving out the preset, and the briefing
+
+const MAIN = { role: 'system', content: 'Write like a poet.' };
+const PHI = { role: 'system', content: 'Title\nStay in character.' };
+/** As SillyTavern sends it, with the system messages squashed */
+const WITH_PRESET = [{ role: 'system', content: `${MAIN.content}\nCard` }, { role: 'assistant', content: 'Hello' }, { role: 'user', content: 'I attack' }, PHI];
+const BRIEFING = { enabled: true, cardCanOverride: true, prompt: 'Plan it in {words} words', format: '<notes>{notes}</notes>', words: 50, attempts: 2 };
+const NOTES = '- The goblin has 3 HP.';
+const briefed = (briefing = {}, options = {}) => runBoth({ ai: [NOTES, REPLY], ...options, page: { ...options.page, config: { briefing: { ...BRIEFING, ...briefing } } } });
+
+test('the review can leave the prompts of the preset out', async () => {
+    const play = (presetExclude) => runBoth({ review: true, ai: [REPLY, RESULTS], chat: WITH_PRESET, settings: { presetExclude }, page: { presetTexts: [MAIN, PHI] } });
+    const [withIt, without] = [await play(false), await play(true)];
+    assert.deepStrictEqual(withIt.requests[1], [`system: ${MAIN.content}\nCard`, 'assistant: Hello', 'user: I attack', `assistant: ${STORY}`, 'user: Stay in character.\n\nWrite the results']);
+    assert.deepStrictEqual(without.requests[1], ['system: Card', 'assistant: Hello', 'user: I attack', `assistant: ${STORY}`, 'user: Write the results']);
+    // Only that request changes
+    assert.deepStrictEqual(without.requests[0], withIt.requests[0]);
+    assert.strictEqual(without.text, withIt.text);
+});
+
+test('the briefing asks for notes first, and only the reply gets them', async () => {
+    const { text, requests, results, errors } = await briefed({}, { chat: WITH_PRESET });
+    assert.deepStrictEqual(requests, [
+        [`system: ${MAIN.content}\nCard`, 'assistant: Hello', 'user: I attack', `system: ${PHI.content}`, 'user: Plan it in 50 words'],
+        [`system: ${MAIN.content}\nCard`, 'assistant: Hello', 'user: I attack', `system: <notes>${NOTES}</notes>`, `system: ${PHI.content}`],
+    ]);
+    assert.strictEqual(text, CORRECTED);
+    assert.deepStrictEqual(errors, []);
+    assert.ok(!JSON.stringify(results).includes('goblin has 3'));
+    // With the review too, which doesn't get them
+    const reviewed = await briefed({}, { review: true, ai: [NOTES, REPLY, RESULTS] });
+    assert.strictEqual(reviewed.requests.length, 3);
+    assert.ok(!reviewed.requests[2].join().includes(NOTES));
+});
+
+test('the briefing without the preset, and with the prompt of the card', async () => {
+    const page = { presetTexts: [MAIN, PHI] };
+    const { requests } = await briefed({ presetExclude: true }, { chat: WITH_PRESET, page });
+    assert.deepStrictEqual(requests[0], ['system: Card', 'assistant: Hello', 'user: I attack', 'user: Plan it in 50 words']);
+    assert.deepStrictEqual(requests[1], [`system: ${MAIN.content}\nCard`, 'assistant: Hello', 'user: I attack', `system: <notes>${NOTES}</notes>`, `system: ${PHI.content}`]);
+    const game = { briefingPrompt: 'Of the card, {words}' };
+    assert.strictEqual((await briefed({}, { game })).requests[0].at(-1), 'user: Of the card, 50');
+    assert.strictEqual((await briefed({ cardCanOverride: false }, { game })).requests[0].at(-1), 'user: Plan it in 50 words');
+});
+
+test('the briefing is never asked for when it is off, or for what is not a reply', async () => {
+    for (const config of [undefined, {}, { briefing: { ...BRIEFING, enabled: false } }, { briefing: { ...BRIEFING, prompt: '' } }]) {
+        const { requests } = await runBoth({ page: { config } });
+        assert.deepStrictEqual(requests, [['system: Card', 'assistant: Hello', 'user: I attack']]);
+    }
+    for (const options of [{ type: 'quiet' }, { type: 'impersonate' }]) {
+        assert.strictEqual((await briefed({}, { ...options, ai: [REPLY] })).requests.length, 1);
+    }
+    assert.strictEqual((await run({ stream: false, jsonSchema: {}, page: { config: { briefing: BRIEFING } } })).requests.length, 1);
+    for (const type of ['swipe', 'regenerate']) {
+        assert.strictEqual((await briefed({}, { type })).requests.length, 2);
+    }
+});
+
+test('the reply is made without notes when they fail', async () => {
+    const plain = ['system: Card', 'assistant: Hello', 'user: I attack'];
+    for (const ai of [[new Error('overloaded'), new Error('overloaded'), REPLY], ['', "I can't continue this", REPLY]]) {
+        const { text, requests, errors, toasts } = await briefed({}, { ai });
+        assert.strictEqual(text, CORRECTED);
+        assert.deepStrictEqual([requests.length, requests[2], errors], [3, plain, []]);
+        assert.match(toasts.at(-1)[1], /written without planning/);
+    }
+    const second = await briefed({}, { ai: ['', NOTES, REPLY] });
+    assert.ok(second.requests[2].includes(`system: <notes>${NOTES}</notes>`));
+});
+
+test('the stop button during the briefing stops the whole message', async () => {
+    for (const stream of [true, false]) {
+        for (const stopAt of ['ai 1', 'ai 1 half']) {
+            const { requests, results, failed, errors, toasts } = await run({ stream, stopAt, ai: [NOTES, REPLY], page: { config: { briefing: BRIEFING } } });
+            assert.deepStrictEqual([requests.length, results.length, failed, errors], [1, 0, STOP, []], `${stream} ${stopAt}`);
+            assert.ok(!toasts.some(([type]) => type === 'warning'));
+        }
+    }
+});
+
+test('in "continue", the notes are before the reply that goes on', async () => {
+    const { requests, text } = await briefed({}, { type: 'continue', shown: 'The goblin', ai: [NOTES, 'falls.'], chat: [{ role: 'user', content: 'I attack' }, { role: 'assistant', content: 'The goblin' }, { role: 'system', content: 'Continue' }] });
+    assert.match(requests[0].at(-1), /isn't finished/);
+    assert.deepStrictEqual(requests[1], ['user: I attack', `system: <notes>${NOTES}</notes>`, 'assistant: The goblin', 'system: Continue']);
+    assert.strictEqual(text, 'The goblin falls.');
+});
+
+test('with the results in JSON, the request for them can leave the preset out, and the briefing goes with it', async () => {
+    const play = (presetExclude) => run({
+        stream: true, chat: WITH_PRESET, game: JSON_PROMPT.prompt.game, ai: [NOTES, STORY, '{"events":[]}'], resultsJson: serverJson,
+        settings: { presetExclude }, page: { presetTexts: [MAIN, PHI], config: { briefing: BRIEFING } },
+    });
+    for (const [presetExclude, card] of [[false, `system: ${MAIN.content}\nCard`], [true, 'system: Card']]) {
+        const { requests, errors } = await play(presetExclude);
+        assert.deepStrictEqual([requests.length, errors], [3, []]);
+        assert.ok(requests[1].includes(`system: <notes>${NOTES}</notes>`));
+        assert.strictEqual(requests[2][0], card);
+        assert.ok(!requests[2].join().includes(NOTES));
     }
 });
