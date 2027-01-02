@@ -107,12 +107,21 @@ export const resultsDesignGet = () => designChoose({ own: store.config.ui.result
 function resultsDesignerOpen() {
     const own = (scope) => designParse(store.ownGet(scope, DESIGN_PATH) || '{');
     const stats = gameGetShown()?.sheet?.stats ?? {};
-    const namesGet = (...types) => types.flatMap(type => Object.keys(stats[type] ?? {}));
+    const namesGet = (...types) => types.flatMap(type => Object.keys(stats[type] ?? {})).filter(name => !name.endsWith('_leftovers'));
     const block = /^[ \t]*```ara-json\n([\s\S]*?)\n```/m.exec(replyGetLast()?.text ?? '')?.[1];
     designerOpen({
         scope: store.scope,
         canUse: store.canUse,
         hasOwn: (scope) => Boolean(own(scope)),
+        hiddenGetReason: (scope) => {
+            if (scope !== 'chat' && own('chat')) {
+                return 'This chat has its own design, so it won\'t show this one.';
+            }
+            if (scope === 'all' && (own('card') || gameGetShown()?.resultsDesign)) {
+                return 'This card has its own design, so its chats won\'t show this one.';
+            }
+            return '';
+        },
         designGet: (scope) => own(scope) ?? resultsDesignGet(),
         save: (scope, design) => store.setIn(scope, DESIGN_PATH, design ? JSON.stringify(design) : undefined, 'Design of the results'),
         stats: { numbers: namesGet('value', 'value_max', 'event_count'), texts: namesGet('choice_text', 'text_list', 'cumulative_text', 'event_text') },

@@ -200,7 +200,8 @@ async function* resultsComplete(sent, turn) {
         logError('The AI wasn\'t asked for the results', problem);
     }
     resultFinish(game, capture);
-    if (game.resultsJson.status === 'missing') {
+    // The AI can have written them as text, and those count too
+    if (game.resultsJson.status === 'missing' && !game.replyLast.includes('```')) {
         const reason = problem ? errorGetText(problem) : 'The AI didn\'t write them.';
         noticeShow('warning', `This reply has no results, so the sheet didn't change. ${reason}`, { slot: 'results', chat_id: turn.chat_id, started: capture.started, actions: ['capture'] });
     }

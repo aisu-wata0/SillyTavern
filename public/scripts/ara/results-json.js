@@ -51,8 +51,16 @@ export function resultsRead(text) {
 
 // # While the AI writes
 
-/** So the JSON isn't seen while it's written, also when the AI calls it "json" or forgets the block. The game server writes it well at the end */
-export const streamHide = (text) => text
+/**
+ * So the JSON isn't seen while it's written, also when the AI calls it "json" or forgets the block. The block is always closed, because this
+ * text stays if the player stops the AI. The game server writes it well at the end.
+ */
+export function streamHide(text) {
+    const named = streamName(text);
+    return endsInJson(named) ? `${named.trimEnd()}\n\`\`\`` : named;
+}
+
+const streamName = (text) => text
     .replace(/(^|\n)[ \t]*```[ \t]*json5?[ \t]*(?=\n|$)/gi, `$1\`\`\`${LANGUAGE}`)
     .replace(/(^|\n)(?:[ \t]*```[ \t]*[\w-]*[ \t]*\n\s*)?[ \t]*(?=\{\s*"events"\s*:)/, `$1\`\`\`${LANGUAGE}\n`);
 

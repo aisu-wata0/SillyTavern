@@ -1123,6 +1123,11 @@ details:not([open]) > .ara-results-title {
     text-align: center;
 }
 
+/* SillyTavern has its own colors for these in the messages */
+.mes_text .ara-results-view :is(i, em, u, q) {
+    color: inherit;
+}
+
 .ara-event-value {
     color: var(--ara-color);
 }
@@ -1206,7 +1211,7 @@ details:not([open]) > .ara-results-title {
 
 .ara-design-presets {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(150px, 45%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 45%), 1fr));
     gap: 8px;
     margin: 8px 0;
 }
@@ -1225,6 +1230,16 @@ details:not([open]) > .ara-results-title {
     font-size: 0.85em;
     text-align: left;
     cursor: pointer;
+}
+
+.ara-design-preset > div {
+    overflow: hidden;
+    max-height: 120px;
+    zoom: 0.8;
+}
+
+.ara-design-preset .ara-results-view {
+    margin: 0;
 }
 
 .ara-design-preset:hover,

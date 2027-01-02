@@ -25,9 +25,10 @@ test('a huge block that was cut is read at once', () => {
 test('the JSON is hidden while it is written, with any name or without a block', () => {
     const body = '{"events":[\n{"type"';
     for (const start of ['```json\n', '```ara-json\n', '```\n', '``` JSON\n', '']) {
-        assert.equal(streamHide(`Story.\n\n${start}${body}`), `Story.\n\n\`\`\`ara-json\n${body}`, start);
+        assert.equal(streamHide(`Story.\n\n${start}${body}`), `Story.\n\n\`\`\`ara-json\n${body}\n\`\`\``, start);
     }
-    assert.equal(streamHide('Story.\n```json'), 'Story.\n```ara-json');
+    assert.equal(streamHide('Story.\n```json'), 'Story.\n```ara-json\n```');
+    assert.equal(streamHide('Story.\n```json\n{"events":[]}\n```'), 'Story.\n```ara-json\n{"events":[]}\n```');
     assert.equal(streamHide('```js\nlet a = {};\n```\nHe said {"events"} yes'), '```js\nlet a = {};\n```\nHe said {"events"} yes');
 });
 

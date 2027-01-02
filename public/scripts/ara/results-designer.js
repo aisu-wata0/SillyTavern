@@ -151,10 +151,11 @@ function fieldsCreate(fields, example, { getOwn, getShown, set }) {
  * @param {(scope: string) => object} options.designGet The design that this place shows now
  * @param {(scope: string, design: object?) => void} options.save Without a design, this place has none of its own
  * @param {(scope: string) => boolean} options.hasOwn
+ * @param {(scope: string) => string} options.hiddenGetReason Why the open chat wouldn't show what is saved there, or ''
  * @param {{ numbers: string[], texts: string[] }} options.stats Names of the stats of the open chat
  * @param {object?} options.last What `resultsRead` gives of the last reply
  */
-export async function designerOpen({ scope, canUse, designGet, save, hasOwn, stats, last }) {
+export async function designerOpen({ scope, canUse, designGet, save, hasOwn, hiddenGetReason, stats, last }) {
     let design = designClean(designGet(scope));
     let saved = JSON.stringify(design);
     let past = [];
@@ -312,6 +313,7 @@ export async function designerOpen({ scope, canUse, designGet, save, hasOwn, sta
         }
         update();
     }
+    const hidden = make('small', { className: 'ara-help' });
     const status = make('small', { className: 'ara-status', attributes: { 'aria-live': 'polite' } });
     const copy = async (text, message) => {
         await copyText(text);
@@ -351,6 +353,7 @@ export async function designerOpen({ scope, canUse, designGet, save, hasOwn, sta
             textArea.value = JSON.stringify(design, null, 2);
         }
         removeButton.hidden = !hasOwn(scope);
+        hidden.textContent = hiddenGetReason(scope);
     }
     let isRemoved = false;
     const removeButton = button('fa-trash-can', 'Remove', 'Takes out the design that is saved here, and uses the one of the card or of all the chats', async () => {
@@ -368,7 +371,7 @@ export async function designerOpen({ scope, canUse, designGet, save, hasOwn, sta
                 ...tabs.map(({ panel }) => panel)),
             make('div', { className: 'ara-design-side' },
                 make('div', { className: 'ara-toolbar' }, undoButton, redoButton, lastButton, scopeSelect, removeButton),
-                preview, text, status)));
+                hidden, preview, text, status)));
     // Enter would save and close it
     root.addEventListener('keydown', (event) => event.key === 'Enter' && event.stopPropagation());
 
